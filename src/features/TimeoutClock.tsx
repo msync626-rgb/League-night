@@ -7,32 +7,39 @@ import { endTimeout } from "@/lib/api"
 
 const LENGTH = 120 // seconds
 
-/** A short double beep and a buzz when time is up. Phones may block the sound until someone has tapped the page. */
-function alarm() {
+const WARN = 15 // seconds left when the warning sounds
+
+/** Plays a few beeps. Phones may block the sound until someone has tapped the page. */
+function beep(freq: number, times: number[], len: number, buzz: number[]) {
   try {
-    navigator.vibrate?.([300, 150, 300])
+    navigator.vibrate?.(buzz)
   } catch {
     /* not supported */
   }
   try {
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
     const ctx = new Ctx()
-    ;[0, 0.35].forEach((at) => {
+    times.forEach((at) => {
       const o = ctx.createOscillator()
       const g = ctx.createGain()
-      o.frequency.value = 880
+      o.frequency.value = freq
       g.gain.setValueAtTime(0.0001, ctx.currentTime + at)
       g.gain.exponentialRampToValueAtTime(0.4, ctx.currentTime + at + 0.02)
-      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + 0.28)
+      g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + at + len)
       o.connect(g).connect(ctx.destination)
       o.start(ctx.currentTime + at)
-      o.stop(ctx.currentTime + at + 0.3)
+      o.stop(ctx.currentTime + at + len + 0.02)
     })
-    setTimeout(() => ctx.close(), 1000)
+    setTimeout(() => ctx.close(), (Math.max(...times) + len + 0.5) * 1000)
   } catch {
     /* no sound */
   }
 }
+
+/** 15 seconds left: one long, low tone and a single buzz. */
+const warning = () => beep(440, [0], 0.7, [400])
+/** Time's up: three quick high beeps and a double buzz. */
+const alarm = () => beep(988, [0, 0.25, 0.5], 0.18, [300, 150, 300])
 
 /** The big 2-minute clock. It shows on every phone looking at the night while a timeout is running. */
 export function TimeoutClock({ d, night }: { d: LeagueData; night: Night }) {
@@ -40,6 +47,7 @@ export function TimeoutClock({ d, night }: { d: LeagueData; night: Night }) {
   const [now, setNow] = useState(() => Date.now())
   const [hidden, setHidden] = useState<number | null>(null)
   const rang = useRef<number | null>(null)
+  const warned = useRef<number | null>(null)
 
   useEffect(() => {
     if (!started) return
@@ -65,6 +73,15 @@ export function TimeoutClock({ d, night }: { d: LeagueData; night: Night }) {
   const over = started !== null && left <= 0
   // A clock that ran out more than a minute ago is old news.
   const stale = started !== null && now - started > (LENGTH + 60) * 1000
+
+  const warn = started !== null && !over && left <= WARN
+  useEffect(() => {
+    // Only sound the warning if the clock passed 15 seconds while this phone was watching.
+    if (warn && started && warned.current !== started && left > WARN - 2) {
+      warned.current = started
+      warning()
+    }
+  }, [warn, started, left])
 
   useEffect(() => {
     if (over && started && rang.current !== started && !stale) {
@@ -97,14 +114,14 @@ export function TimeoutClock({ d, night }: { d: LeagueData; night: Night }) {
         <p className="-mt-3 opacity-80">{team}</p>
 
         <div
-          className={`num leading-none font-bold tracking-tight ${over ? "animate-pulse text-[oklch(0.86_0.07_80)]" : ""}`}
+          className={`num leading-none font-bold tracking-tight ${over ? "animate-pulse text-[oklch(0.86_0.07_80)]" : warn ? "text-[oklch(0.86_0.07_80)]" : ""}`}
           style={{ fontSize: "min(34vw, 13rem)" }}
           aria-live="off"
         >
           {over ? "0:00" : `${mm}:${ss}`}
         </div>
         <p className="text-lg font-semibold" aria-live="polite">
-          {over ? "Time's up" : `${remaining} timeout${remaining === 1 ? "" : "s"} left for ${team}`}
+          {over ? "Time's up" : warn ? "15 seconds left" : `${remaining} timeout${remaining === 1 ? "" : "s"} left for ${team}`}
         </p>
 
         <div className="mt-2 flex flex-wrap justify-center gap-2">
