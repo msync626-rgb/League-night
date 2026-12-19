@@ -61,9 +61,9 @@ If you change the environment variables later, open the project's **Deployments*
 ### 4. First time in the app
 
 1. Open your link and go to **Admin**.
-2. Under League settings, enter your PIN. The phone remembers it until you tap Lock.
+2. Enter your PIN. The device remembers it until you tap Lock admin.
 3. Name the season, then add your teams and players with their handicaps.
-4. Under **Start a night**, pick the two teams and four players each, and tap Start night. Everyone with the link can now score.
+4. On the Tonight tab, tap **New night** (or **Start a night**), pick the two teams and four players each, and tap Start night. Everyone with the link can now score.
 
 ## Running it on your own computer (optional)
 
