@@ -3,8 +3,8 @@ import { Check } from "lucide-react"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueData, Side } from "@/lib/types"
 import { fmtDate, sortedNights, teamName } from "@/lib/scoring"
-import { FEE, money, nightDues, seasonDues, type Balance } from "@/lib/dues"
-import { setPaid } from "@/lib/api"
+import { FEE, SEASON_FEE, money, nightDues, seasonDues, type Balance } from "@/lib/dues"
+import { setPaid, setSeasonFee } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 /**
@@ -32,7 +32,7 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
         )}
         <p className="text-muted-foreground mt-1">
           {editable
-            ? `${money(FEE)} a game. A full night is ${money(FEE * 5)} a player and ${money(FEE * 20)} a team.`
+            ? `${money(SEASON_FEE)} a player each season to join, then ${money(FEE)} a game. A full night is ${money(FEE * 5)} a player and ${money(FEE * 20)} a team.`
             : `Team dues to the league: ${money(FEE)} a game, ${money(FEE * 20)} for a full night.`}
           {season.season ? ` Totals are for ${season.season}.` : ""}
           {editable ? " Tap a button to mark it paid or not paid." : " Each player's season dues show on the Players page."}
@@ -108,6 +108,42 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
         <BalanceTable rows={season.teams} empty="No team dues yet." />
         {totalDue > 0 && <p className="text-muted-foreground text-sm">Teams still owe the league {money(totalDue)} in all.</p>}
       </section>
+
+      {/* ---------- Season fee (Admin only) ---------- */}
+      {editable && (
+        <section className="grid gap-2">
+          <h3 className="font-display text-xl">Season fee · {money(SEASON_FEE)} a player</h3>
+          <p className="text-muted-foreground text-sm">
+            {season.fees.filter((f) => f.feePaid).length} of {season.fees.length} players paid
+            {season.season ? ` for ${season.season}` : ""}.
+          </p>
+          {season.fees.length === 0 ? (
+            <p className="text-muted-foreground text-sm">No players on teams yet.</p>
+          ) : (
+            <div className="bg-card overflow-hidden rounded-2xl border shadow-xs">
+              <ul className="divide-y">
+                {season.fees.map((f, i) => (
+                  <li key={f.id} className="flex items-center gap-3 px-3 py-2">
+                    <span className="min-w-0 flex-1">
+                      {(i === 0 || season.fees[i - 1].team !== f.team) && (
+                        <span className="text-muted-foreground block text-xs font-semibold">{f.team}</span>
+                      )}
+                      <span className="block truncate font-medium">{f.name}</span>
+                    </span>
+                    <span className="num w-12 text-right font-semibold">{money(SEASON_FEE)}</span>
+                    <PaidButton
+                      paid={f.feePaid}
+                      editable
+                      label={`${f.name} paid the season fee`}
+                      onToggle={() => setSeasonFee(pin!, season.season, f.id, SEASON_FEE, !f.feePaid)}
+                    />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
 
       {/* ---------- Season: players (Admin only; the Dues tab shows team dues) ---------- */}
       {editable && (
