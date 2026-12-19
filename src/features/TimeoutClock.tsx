@@ -41,7 +41,7 @@ const warning = () => beep(440, [0], 0.7, [400])
 /** Time's up: three quick high beeps and a double buzz. */
 const alarm = () => beep(988, [0, 0.25, 0.5], 0.18, [300, 150, 300])
 
-/** The big 2-minute clock. It shows on every phone looking at the night while a timeout is running. */
+/** The 2-minute clock, docked at the bottom so scores can still be entered. It shows on every phone looking at the night. */
 export function TimeoutClock({ d, night }: { d: LeagueData; night: Night }) {
   const started = night.to_started_at ? Date.parse(night.to_started_at) : null
   const [now, setNow] = useState(() => Date.now())
@@ -99,53 +99,48 @@ export function TimeoutClock({ d, night }: { d: LeagueData; night: Night }) {
   const team = teamName(d, side === "home" ? night.home_id : night.away_id)
   const remaining = timeoutsLeft(d, night.id)[side === "home" ? 0 : 1]
 
+  const clockCls = over ? "animate-pulse text-[oklch(0.86_0.07_80)]" : warn ? "text-[oklch(0.86_0.07_80)]" : ""
+
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Timeout clock"
-      className="bg-felt fixed inset-0 z-[60] grid place-items-center p-6 text-center text-[oklch(0.97_0.015_95)]"
-    >
-      <div className="grid w-full max-w-xl justify-items-center gap-4">
-        <p className="flex items-center gap-2 text-lg font-semibold opacity-90">
-          <Timer className="size-5" /> Timeout
-        </p>
-        <p className="text-2xl font-bold sm:text-3xl">{playerName(d, night.to_player)}</p>
-        <p className="-mt-3 opacity-80">{team}</p>
-
-        <div
-          className={`num leading-none font-bold tracking-tight ${over ? "animate-pulse text-[oklch(0.86_0.07_80)]" : warn ? "text-[oklch(0.86_0.07_80)]" : ""}`}
-          style={{ fontSize: "min(34vw, 13rem)" }}
-          aria-live="off"
-        >
-          {over ? "0:00" : `${mm}:${ss}`}
-        </div>
-        <p className="text-lg font-semibold" aria-live="polite">
-          {over ? "Time's up" : warn ? "15 seconds left" : `${remaining} timeout${remaining === 1 ? "" : "s"} left for ${team}`}
-        </p>
-
-        <div className="mt-2 flex flex-wrap justify-center gap-2">
-          {over ? (
-            <Button size="lg" variant="accent" className="min-w-40" onClick={() => setHidden(started)}>
-              Close
-            </Button>
-          ) : (
-            <>
-              <Button size="lg" variant="accent" className="min-w-40" onClick={() => endTimeout(night.id)}>
-                End timeout
+    <>
+      {/* Room at the bottom of the page so the clock never covers the last game or buttons. */}
+      <div aria-hidden className="h-32" />
+      <div
+        role="timer"
+        aria-label={`Timeout for ${playerName(d, night.to_player)}`}
+        className="pointer-events-none fixed inset-x-0 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-40 px-3 md:bottom-4"
+      >
+        <div className="bg-felt-dark pointer-events-auto mx-auto flex max-w-xl items-center gap-3 rounded-2xl border border-white/10 p-3 text-[oklch(0.97_0.015_95)] shadow-xl">
+          <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase opacity-80">
+              <Timer className="size-3.5" /> Timeout
+            </p>
+            <p className="truncate font-bold">{playerName(d, night.to_player)}</p>
+            <p className="truncate text-xs opacity-80" aria-live="polite">
+              {over ? "Time's up" : warn ? "15 seconds left" : `${team} · ${remaining} left`}
+            </p>
+          </div>
+          <div className={`num text-5xl leading-none font-bold tracking-tight sm:text-6xl ${clockCls}`}>
+            {over ? "0:00" : `${mm}:${ss}`}
+          </div>
+          <div className="flex shrink-0 flex-col gap-1.5">
+            {over ? (
+              <Button size="sm" variant="accent" onClick={() => setHidden(started)}>
+                Close
               </Button>
-              <Button
-                size="lg"
-                variant="ghost"
-                className="text-inherit hover:bg-white/10"
-                onClick={() => setHidden(started)}
-              >
-                Hide on this phone
-              </Button>
-            </>
-          )}
+            ) : (
+              <>
+                <Button size="sm" variant="accent" onClick={() => endTimeout(night.id)}>
+                  End
+                </Button>
+                <Button size="sm" variant="ghost" className="text-inherit hover:bg-white/10" onClick={() => setHidden(started)}>
+                  Hide
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   )
 }

@@ -98,7 +98,7 @@ export function GameDialog({
                       const r = await callTimeout(game.id, s, 1)
                       if (r.ok && r.data) {
                         onSaved(r.data)
-                        // Close so the big clock can take over the screen.
+                        // Close so the clock at the bottom is in view.
                         onClose()
                       }
                     }}
