@@ -9,6 +9,8 @@ export interface League {
   eb_bonus: number
   night_bonus: number
   timeouts: number
+  /** Percent of the season's possible games a player needs to be ranked. */
+  min_pct: number
 }
 
 export interface Team {

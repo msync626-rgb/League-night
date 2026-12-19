@@ -43,7 +43,7 @@ export function useLeague() {
         // Carried-in totals are optional: if the table isn't there, stats just start from the app's own games.
         history: history.error ? [] : ((history.data ?? []) as LeagueData["history"]),
         teamHistory: teamHistory.error ? [] : ((teamHistory.data ?? []) as LeagueData["teamHistory"]),
-        league: (league.data as LeagueData["league"]) ?? { id: 1, season: "", hcp_to: "lower", round_points: 2, eb_bonus: 3, night_bonus: 3, timeouts: 10 },
+        league: (league.data as LeagueData["league"]) ?? { id: 1, season: "", hcp_to: "lower", round_points: 2, eb_bonus: 3, night_bonus: 3, timeouts: 10, min_pct: 45 },
         teams: byId(teams),
         players: byId(players),
         nights: byId(nights),

@@ -94,6 +94,8 @@ export const setRules = (
       p_timeouts: r.timeouts,
     }),
   )
+export const setMinPct = (pin: string, pct: number) =>
+  run<null>(sb().rpc("admin_set_min_pct", { p_pin: pin, p_min_pct: pct }))
 export const setGameHcp = (pin: string, id: string, home: number, away: number) =>
   run<null>(sb().rpc("admin_set_game_hcp", { p_pin: pin, p_id: id, p_home: home, p_away: away }))
 export const removePlayer = (pin: string, id: string) =>

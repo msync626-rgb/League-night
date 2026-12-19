@@ -405,6 +405,25 @@ export function playerStats(d: LeagueData, scope: "career" | "season"): PlayerRo
   return [...m.values()].map(({ nightSet: _ns, ...r }) => r)
 }
 
+/** Games a player could have played: 5 a night, times the most matches any team has played. */
+export function rankingMinimum(d: LeagueData, scope: "career" | "season"): { possible: number; min: number; pct: number } {
+  const season = d.league?.season ?? ""
+  const matches = new Map<string, number>()
+  const add = (id: string, n: number) => matches.set(id, (matches.get(id) ?? 0) + n)
+  for (const h of d.teamHistory ?? []) {
+    if (scope === "season" && season && h.season !== season) continue
+    add(h.team_id, num(h.matches))
+  }
+  for (const n of Object.values(d.nights)) {
+    if (scope === "season" && season && n.season !== season) continue
+    add(n.home_id, 1)
+    add(n.away_id, 1)
+  }
+  const possible = 5 * Math.max(0, ...matches.values())
+  const pct = num(d.league?.min_pct ?? 45)
+  return { possible, min: Math.ceil((possible * pct) / 100), pct }
+}
+
 export function today(): string {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`

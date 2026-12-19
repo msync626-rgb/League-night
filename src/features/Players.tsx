@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { LeagueData } from "@/lib/types"
-import { fmtDate, playerName, playerStats, type PlayerRow } from "@/lib/scoring"
+import { fmtDate, playerName, playerStats, rankingMinimum, type PlayerRow } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
 
 type Key = "name" | "team" | "hcp" | "nights" | "gp" | "w" | "l" | "pct" | "pts" | "pa" | "gmPct" | "shut" | "br" | "eb" | "mvp" | "e8" | "s8"
@@ -35,6 +35,8 @@ export function Players({ data }: { data: LeagueData }) {
   const [open, setOpen] = useState<string | null>(null)
 
   const all = useMemo(() => playerStats(data, scope), [data, scope])
+  const req = useMemo(() => rankingMinimum(data, scope), [data, scope])
+  const qualified = (r: PlayerRow) => r.gp > 0 && r.gp >= req.min
   const hcp = (r: PlayerRow) => Number(data.players[r.id]?.handicap ?? 0)
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase()
@@ -44,14 +46,16 @@ export function Players({ data }: { data: LeagueData }) {
       const x = val(a)
       const y = val(b)
       const c = typeof x === "string" ? x.localeCompare(String(y)) : (x as number) - (y as number)
+      // Ranked by win %: players short of the minimum games go below everyone who qualifies.
+      if (sort.k === "pct" && qualified(a) !== qualified(b)) return qualified(a) ? -1 : 1
       // Ties: more wins, then more games played, rank higher.
       return c * sort.dir || b.w - a.w || b.gp - a.gp || a.name.localeCompare(b.name)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, q, sort])
+  }, [all, q, sort, req.min])
 
   // Player standings: ranked by win percentage (ties: more wins, then more games).
-  const ranked = all.filter((r) => r.gp).sort((a, b) => b.pct - a.pct || b.w - a.w || b.gp - a.gp)
+  const ranked = all.filter(qualified).sort((a, b) => b.pct - a.pct || b.w - a.w || b.gp - a.gp)
   const rankOf = new Map(ranked.map((r, i) => [r.id, i + 1]))
   const lead = ranked[0]
   const detail = open ? all.find((r) => r.id === open) : undefined
@@ -119,7 +123,9 @@ export function Players({ data }: { data: LeagueData }) {
                 <TableCell>{r.team}</TableCell>
                 <TableCell className="text-right">{hcp(r).toFixed(1)}</TableCell>
                 <TableCell className="text-right">{r.nights}</TableCell>
-                <TableCell className="text-right">{r.gp}</TableCell>
+                <TableCell className={cn("text-right", r.gp > 0 && r.gp < req.min && "text-muted-foreground")}>
+                  {r.gp}
+                </TableCell>
                 <TableCell className="text-win text-right">{r.w}</TableCell>
                 <TableCell className="text-loss text-right">{r.l}</TableCell>
                 <TableCell className="text-right font-semibold">{r.gp ? `${(r.pct * 100).toFixed(1)}%` : "–"}</TableCell>
@@ -139,7 +145,9 @@ export function Players({ data }: { data: LeagueData }) {
       </Table>
       </div>
       <p className="text-muted-foreground mt-3 text-sm">
-        Players are ranked by win percentage (#). Tap a column to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
+        Players are ranked by win percentage (#). To be ranked, a player needs {req.pct}% of the season's games: {req.min} of{" "}
+        {req.possible} so far ({req.possible / 5} weeks × 5 games). Players below that show a dash and sit under the ranked
+        players. Tap a column to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, 8OB is 8 on the
         break, MVP is nights picked as MVP by the other team. e8 and s8 are losses from sinking the 8 early or scratching on it.
         {data.history.length > 0 &&
