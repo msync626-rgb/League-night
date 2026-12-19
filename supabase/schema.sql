@@ -71,7 +71,7 @@ create table if not exists public.games (
   away_hcp numeric not null default 0,
   winner text check (winner in ('home', 'away')),
   loser_balls int not null default 0 check (loser_balls between 0 and 7),
-  end_type text not null default 'normal' check (end_type in ('normal', 'early8', 'scratch8')),
+  end_type text not null default 'normal' check (end_type in ('normal', 'tablerun', 'early8', 'scratch8')),
   br boolean not null default false,
   eb boolean not null default false,
   -- Timeout used by the home / away player in this game.
@@ -527,6 +527,10 @@ $$;
 
 grant select on public.games, public.nights to anon, authenticated;
 grant execute on function public.call_timeout(text, text, int), public.end_timeout(uuid) to anon, authenticated;
+
+-- Table run as a way to win (for leagues set up before it was added).
+alter table public.games drop constraint if exists games_end_type_check;
+alter table public.games add constraint games_end_type_check check (end_type in ('normal', 'tablerun', 'early8', 'scratch8'));
 
 -- ---------- Your PIN ----------
 

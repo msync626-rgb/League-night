@@ -146,7 +146,7 @@ export interface SummaryRow {
   /** Points per round 1-5; null if they didn't play that round. */
   rounds: (number | null)[]
   /** Marks per round, for the 8-on-break and break-and-run icons. */
-  marks: { eb: boolean; br: boolean; e8: boolean; s8: boolean }[]
+  marks: { eb: boolean; br: boolean; tr: boolean; e8: boolean; s8: boolean }[]
   total: number
   gaveUp: number
   /** Picked as MVP by the other team. */
@@ -169,7 +169,7 @@ export function nightSummary(d: LeagueData, nightId: string, side: Side): Summar
         hcp: num(side === "home" ? g.home_hcp : g.away_hcp),
         sub: !!p && p.team_id !== teamId,
         rounds: [null, null, null, null, null],
-        marks: Array.from({ length: 5 }, () => ({ eb: false, br: false, e8: false, s8: false })),
+        marks: Array.from({ length: 5 }, () => ({ eb: false, br: false, tr: false, e8: false, s8: false })),
         total: 0,
         gaveUp: 0,
         mvp: false,
@@ -185,6 +185,7 @@ export function nightSummary(d: LeagueData, nightId: string, side: Side): Summar
     r.marks[g.round - 1] = {
       eb: won && g.eb,
       br: won && g.br,
+      tr: won && g.end_type === "tablerun",
       e8: !won && g.end_type === "early8",
       s8: !won && g.end_type === "scratch8",
     }
@@ -321,6 +322,8 @@ export interface PlayerRow {
   /** 10-0 wins. */
   shut: number
   br: number
+  /** Table runs: the winner ran out the rest of the table. */
+  tr: number
   eb: number
   e8: number
   s8: number
@@ -342,7 +345,7 @@ export function playerStats(d: LeagueData, scope: "career" | "season"): PlayerRo
         name: playerName(d, pid),
         team: p?.team_id ? teamName(d, p.team_id) : "No team",
         nights: 0, gp: 0, w: 0, l: 0, pct: 0, pts: 0, pa: 0, gmPct: 0, avg: 0,
-        shut: 0, br: 0, eb: 0, e8: 0, s8: 0, mvp: 0,
+        shut: 0, br: 0, tr: 0, eb: 0, e8: 0, s8: 0, mvp: 0,
         games: [],
         nightSet: new Set(),
       }
@@ -372,6 +375,7 @@ export function playerStats(d: LeagueData, scope: "career" | "season"): PlayerRo
       r.pa += op
       if (won && op === 0) r.shut++
       if (won && g.br) r.br++
+      if (won && g.end_type === "tablerun") r.tr++
       if (won && g.eb) r.eb++
       if (!won && g.end_type === "early8") r.e8++
       if (!won && g.end_type === "scratch8") r.s8++

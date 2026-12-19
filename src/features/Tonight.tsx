@@ -315,6 +315,7 @@ function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night
     const tags: string[] = []
     if (won && g.eb) tags.push("8B")
     if (won && g.br) tags.push("B&R")
+    if (won && g.end_type === "tablerun") tags.push("TR")
     if (!won && g.end_type === "early8") tags.push("e8")
     if (!won && g.end_type === "scratch8") tags.push("s8")
     return tags.length ? <span className="block text-[9px] leading-none font-bold tracking-wide opacity-80">{tags.join(" ")}</span> : null
@@ -420,6 +421,7 @@ function Summary({ d, night, onSaved }: { d: LeagueData; night: Night; onSaved: 
                         {v ?? ""}
                         {r.marks[i].eb && <span className="block text-[9px] font-bold">8B</span>}
                         {r.marks[i].br && !r.marks[i].eb && <span className="block text-[9px] font-bold">B&amp;R</span>}
+                        {r.marks[i].tr && !r.marks[i].br && !r.marks[i].eb && <span className="block text-[9px] font-bold">TR</span>}
                         {r.marks[i].e8 && <span className="block text-[9px] font-bold">e8</span>}
                       </td>
                     ))}
@@ -434,7 +436,7 @@ function Summary({ d, night, onSaved }: { d: LeagueData; night: Night; onSaved: 
         )
       })}
       <p className="text-muted-foreground text-xs">
-        8B is an 8 on the break, B&amp;R a break and run, e8 an 8 sunk early. The ribbon marks each team's MVP, picked by the other team.
+        8B is an 8 on the break, B&amp;R a break and run, TR a table run, e8 an 8 sunk early. The ribbon marks each team's MVP, picked by the other team.
       </p>
     </section>
   )

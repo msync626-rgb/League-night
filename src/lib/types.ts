@@ -1,5 +1,5 @@
 export type Side = "home" | "away"
-export type EndType = "normal" | "early8" | "scratch8"
+export type EndType = "normal" | "tablerun" | "early8" | "scratch8"
 
 export interface League {
   id: number

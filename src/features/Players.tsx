@@ -7,7 +7,7 @@ import type { LeagueData } from "@/lib/types"
 import { fmtDate, playerName, playerStats, rankingMinimum, type PlayerRow } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
 
-type Key = "name" | "team" | "hcp" | "nights" | "gp" | "w" | "l" | "pct" | "pts" | "pa" | "gmPct" | "shut" | "br" | "eb" | "mvp" | "e8" | "s8"
+type Key = "name" | "team" | "hcp" | "nights" | "gp" | "w" | "l" | "pct" | "pts" | "pa" | "gmPct" | "shut" | "br" | "tr" | "eb" | "mvp" | "e8" | "s8"
 const COLS: [Key, string][] = [
   ["name", "Player"],
   ["team", "Team"],
@@ -22,6 +22,7 @@ const COLS: [Key, string][] = [
   ["gmPct", "Gm Pt %"],
   ["shut", "10/0"],
   ["br", "B&R"],
+  ["tr", "TR"],
   ["eb", "8OB"],
   ["mvp", "MVP"],
   ["e8", "e8"],
@@ -134,6 +135,7 @@ export function Players({ data }: { data: LeagueData }) {
                 <TableCell className="text-right">{r.gp ? `${(r.gmPct * 100).toFixed(1)}%` : "–"}</TableCell>
                 <TableCell className="text-right">{r.shut}</TableCell>
                 <TableCell className="text-right">{r.br}</TableCell>
+                <TableCell className="text-right">{r.tr}</TableCell>
                 <TableCell className="text-right">{r.eb}</TableCell>
                 <TableCell className="text-right">{r.mvp}</TableCell>
                 <TableCell className="text-right">{r.e8}</TableCell>
@@ -148,7 +150,7 @@ export function Players({ data }: { data: LeagueData }) {
         Players are ranked by win percentage (#). To be ranked, a player needs {req.pct}% of the season's games: {req.min} of{" "}
         {req.possible} so far ({req.possible / 5} weeks × 5 games). Players below that show a dash and sit under the ranked
         players. Tap a column to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
-        points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, 8OB is 8 on the
+        points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, TR is table runs, 8OB is 8 on the
         break, MVP is nights picked as MVP by the other team. e8 and s8 are losses from sinking the 8 early or scratching on it.
         {data.history.length > 0 &&
           " Totals include each player's numbers from the league stats sheet before the app; the games list only shows games scored in the app."}
@@ -176,6 +178,7 @@ export function Players({ data }: { data: LeagueData }) {
                   ["10–0 wins", detail.shut],
                   ["MVP nights", detail.mvp],
                   ["Break & runs", detail.br],
+                  ["Table runs", detail.tr],
                   ["8 on the break", detail.eb],
                   ["Sank 8 early", detail.e8],
                   ["Scratched on 8", detail.s8],

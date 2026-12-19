@@ -167,6 +167,7 @@ export function GameDialog({
             {(
               [
                 ["normal", "Normal win"],
+                ["tablerun", "Table run"],
                 ["early8", `${loser} sank the 8 early`],
                 ["scratch8", `${loser} scratched on the 8`],
               ] as [EndType, string][]
