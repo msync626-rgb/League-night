@@ -6,7 +6,7 @@ type Table = "teams" | "players" | "nights" | "games"
 type Row = { id: string } & Record<string, unknown>
 export type Status = "connecting" | "live" | "offline"
 
-const EMPTY: LeagueData = { history: [], league: null, teams: {}, players: {}, nights: {}, games: {} }
+const EMPTY: LeagueData = { history: [], teamHistory: [], league: null, teams: {}, players: {}, nights: {}, games: {} }
 
 /** Reads every row of a table, 1000 at a time (Supabase's page limit). */
 async function fetchAllRows(table: Table): Promise<Row[]> {
@@ -29,18 +29,20 @@ export function useLeague() {
 
   const fetchAll = useCallback(async () => {
     try {
-      const [teams, players, nights, games, league, history] = await Promise.all([
+      const [teams, players, nights, games, league, history, teamHistory] = await Promise.all([
         fetchAllRows("teams"),
         fetchAllRows("players"),
         fetchAllRows("nights"),
         fetchAllRows("games"),
         supabase!.from("league").select("*").eq("id", 1).maybeSingle(),
         supabase!.from("player_history").select("*").range(0, 9999),
+        supabase!.from("team_history").select("*").range(0, 9999),
       ])
       if (league.error) throw league.error
       setData({
         // Carried-in totals are optional: if the table isn't there, stats just start from the app's own games.
         history: history.error ? [] : ((history.data ?? []) as LeagueData["history"]),
+        teamHistory: teamHistory.error ? [] : ((teamHistory.data ?? []) as LeagueData["teamHistory"]),
         league: (league.data as LeagueData["league"]) ?? { id: 1, season: "", hcp_to: "lower", round_points: 2, eb_bonus: 3, night_bonus: 3, timeouts: 10 },
         teams: byId(teams),
         players: byId(players),

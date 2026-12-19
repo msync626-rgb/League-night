@@ -207,50 +207,82 @@ export function timeoutsLeft(d: LeagueData, nightId: string): [number, number] {
 export interface TeamRow {
   id: string
   name: string
-  /** Standings points from rounds won. */
-  rp: number
-  roundsWon: number
-  /** Total balls (with handicap and bonuses), used as the tiebreaker. */
-  pts: number
-  nights: number
-  w: number
-  l: number
-  t: number
+  matches: number
+  /** Match points for and against: 2 per round won, plus the most-balls bonus. Standings rank by points for. */
+  pf: number
+  pa: number
+  pct: number
+  /** Earned game points (balls from games, plus 8-on-the-break bonuses), for and against. */
+  bf: number
+  ba: number
+  /** Handicap points received and given. */
+  hr: number
+  hg: number
+  /** Game points total: earned plus handicap received. Breaks ties. */
+  tot: number
+  shut: number
+  eb: number
+  br: number
+  /** Nights where the team took every match point. */
+  sweep: number
 }
 
-/** Season standings: points from rounds won, then ball points. Win-loss counts finished nights. */
+/** Season standings, laid out like the league's team standings sheet. */
 export function standings(d: LeagueData): TeamRow[] {
   const season = d.league?.season ?? ""
+  const r1 = (x: number) => Math.round(x * 10) / 10
   const rows = new Map<string, TeamRow>(
     Object.values(d.teams).map((t) => [
       t.id,
-      { id: t.id, name: t.name, rp: 0, roundsWon: 0, pts: 0, nights: 0, w: 0, l: 0, t: 0 },
+      { id: t.id, name: t.name, matches: 0, pf: 0, pa: 0, pct: 0, bf: 0, ba: 0, hr: 0, hg: 0, tot: 0, shut: 0, eb: 0, br: 0, sweep: 0 },
     ]),
   )
+  for (const h of d.teamHistory ?? []) {
+    if (season && h.season !== season) continue
+    const r = rows.get(h.team_id)
+    if (!r) continue
+    r.matches += num(h.matches)
+    r.pf += num(h.pf)
+    r.pa += num(h.pa)
+    r.bf += num(h.bf)
+    r.ba += num(h.ba)
+    r.hr += num(h.hr)
+    r.hg += num(h.hg)
+    r.shut += num(h.shut)
+    r.eb += num(h.eb)
+    r.br += num(h.br)
+    r.sweep += num(h.sweep)
+  }
   for (const n of Object.values(d.nights)) {
     if (season && n.season !== season) continue
-    const r = nightResult(d, n.id)
-    const H = rows.get(n.home_id)
-    const A = rows.get(n.away_id)
-    if (H) {
-      H.rp += r.roundPts[0]
-      H.pts += r.balls[0]
-      H.roundsWon += r.rounds.filter((x) => x.winner === "home").length
-      H.nights++
-    }
-    if (A) {
-      A.rp += r.roundPts[1]
-      A.pts += r.balls[1]
-      A.roundsWon += r.rounds.filter((x) => x.winner === "away").length
-      A.nights++
-    }
-    if (n.status === "final" && H && A) {
-      const [h, a] = r.roundPts
-      if (h > a) { H.w++; A.l++ } else if (a > h) { A.w++; H.l++ } else { H.t++; A.t++ }
-    }
+    const res = nightResult(d, n.id)
+    const games = gamesOf(d, n.id)
+    ;(["home", "away"] as Side[]).forEach((side, i) => {
+      const r = rows.get(side === "home" ? n.home_id : n.away_id)
+      if (!r) return
+      const o = 1 - i
+      r.matches++
+      r.pf += res.roundPts[i]
+      r.pa += res.roundPts[o]
+      r.bf += res.gamePts[i] + res.rounds.reduce((t, x) => t + x.eb[i], 0)
+      r.ba += res.gamePts[o] + res.rounds.reduce((t, x) => t + x.eb[o], 0)
+      r.hr += res.rounds.reduce((t, x) => t + x.bonus[i], 0)
+      r.hg += res.rounds.reduce((t, x) => t + x.bonus[o], 0)
+      for (const g of games) {
+        if (g.winner !== side) continue
+        if (g.loser_balls === 0) r.shut++
+        if (g.eb) r.eb++
+        if (g.br) r.br++
+      }
+      if (res.complete && res.roundPts[o] === 0 && res.roundPts[i] > 0) r.sweep++
+    })
   }
-  for (const r of rows.values()) r.pts = Math.round(r.pts * 10) / 10
-  return [...rows.values()].sort((x, y) => y.rp - x.rp || y.pts - x.pts || x.name.localeCompare(y.name))
+  for (const r of rows.values()) {
+    for (const k of ["pf", "pa", "bf", "ba", "hr", "hg"] as const) r[k] = r1(r[k])
+    r.tot = r1(r.bf + r.hr)
+    r.pct = r.pf + r.pa ? r.pf / (r.pf + r.pa) : 0
+  }
+  return [...rows.values()].sort((x, y) => y.pf - x.pf || y.tot - x.tot || x.name.localeCompare(y.name))
 }
 
 export interface PlayerGame {

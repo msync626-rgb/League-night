@@ -80,8 +80,31 @@ export interface PlayerHistory {
   mvp: number
 }
 
+/** Team totals carried in from before the app (the league's team standings sheet). */
+export interface TeamHistory {
+  team_id: string
+  season: string
+  label: string
+  matches: number
+  /** Match points for and against. */
+  pf: number
+  pa: number
+  /** Earned game points (balls) for and against. */
+  bf: number
+  ba: number
+  /** Handicap points received and given. */
+  hr: number
+  hg: number
+  shut: number
+  eb: number
+  br: number
+  /** 13-0 nights. */
+  sweep: number
+}
+
 export interface LeagueData {
   history: PlayerHistory[]
+  teamHistory: TeamHistory[]
   league: League | null
   teams: Record<string, Team>
   players: Record<string, Player>
