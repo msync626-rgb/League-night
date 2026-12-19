@@ -136,6 +136,8 @@ export function Players({ data }: { data: LeagueData }) {
         Tap a column to sort, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, 8OB is 8 on the
         break, MVP is nights picked as MVP by the other team. e8 and s8 are losses from sinking the 8 early or scratching on it.
+        {data.history.length > 0 &&
+          " Totals include each player's numbers from the league stats sheet before the app; the games list only shows games scored in the app."}
       </p>
 
       <Dialog open={!!detail} onOpenChange={(o) => !o && setOpen(null)}>

@@ -78,6 +78,24 @@ create table if not exists public.games (
 );
 create index if not exists games_night_idx on public.games (night_id);
 
+-- Totals carried in from before the app, for example a season's stats sheet. Added to each player's stats.
+create table if not exists public.player_history (
+  player_id uuid not null references public.players(id) on delete cascade,
+  season text not null default '',
+  label text not null default '',
+  nights int not null default 0,
+  gp int not null default 0,
+  w int not null default 0,
+  l int not null default 0,
+  pts int not null default 0,
+  pa int not null default 0,
+  shut int not null default 0,
+  br int not null default 0,
+  eb int not null default 0,
+  mvp int not null default 0,
+  primary key (player_id, season)
+);
+
 -- Holds the admin PIN. Row level security is on with no policies, so the app can never read it.
 create table if not exists public.admin_secret (
   id int primary key default 1 check (id = 1),
@@ -92,6 +110,7 @@ alter table public.players enable row level security;
 alter table public.nights enable row level security;
 alter table public.games enable row level security;
 alter table public.admin_secret enable row level security;
+alter table public.player_history enable row level security;
 
 -- Everyone can read the league data.
 drop policy if exists "read league" on public.league;
@@ -104,6 +123,8 @@ drop policy if exists "read nights" on public.nights;
 create policy "read nights" on public.nights for select to anon, authenticated using (true);
 drop policy if exists "read games" on public.games;
 create policy "read games" on public.games for select to anon, authenticated using (true);
+drop policy if exists "read history" on public.player_history;
+create policy "read history" on public.player_history for select to anon, authenticated using (true);
 
 -- Anyone can enter or fix a game's score, pick MVPs, and finish or reopen a night. Nothing else directly.
 drop policy if exists "score games" on public.games;
@@ -115,7 +136,7 @@ revoke insert, update, delete on public.games from anon, authenticated;
 grant update (winner, loser_balls, end_type, br, eb, home_to, away_to, updated_at) on public.games to anon, authenticated;
 revoke insert, update, delete on public.nights from anon, authenticated;
 grant update (status, home_mvp, away_mvp) on public.nights to anon, authenticated;
-revoke insert, update, delete on public.teams, public.players, public.league from anon, authenticated;
+revoke insert, update, delete on public.teams, public.players, public.league, public.player_history from anon, authenticated;
 revoke all on public.admin_secret from anon, authenticated;
 
 -- ---------- Starting nights and round 5 (open to everyone) ----------
@@ -343,7 +364,7 @@ end $$;
 -- ---------- Access for the app (reading, and calling the functions above) ----------
 
 grant usage on schema public to anon, authenticated;
-grant select on public.league, public.teams, public.players, public.nights, public.games to anon, authenticated;
+grant select on public.league, public.teams, public.players, public.nights, public.games, public.player_history to anon, authenticated;
 grant execute on function
   public.start_night(date, uuid, uuid, uuid[], uuid[]),
   public.r5_flip(uuid), public.r5_put(uuid, uuid), public.r5_answer(uuid, uuid), public.r5_cancel(uuid),

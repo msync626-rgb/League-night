@@ -63,7 +63,25 @@ export interface Game {
 
 export type GameResult = Pick<Game, "winner" | "loser_balls" | "end_type" | "br" | "eb" | "home_to" | "away_to">
 
+/** Totals carried in from before the app (for example, the league's stats sheet). */
+export interface PlayerHistory {
+  player_id: string
+  season: string
+  label: string
+  nights: number
+  gp: number
+  w: number
+  l: number
+  pts: number
+  pa: number
+  shut: number
+  br: number
+  eb: number
+  mvp: number
+}
+
 export interface LeagueData {
+  history: PlayerHistory[]
   league: League | null
   teams: Record<string, Team>
   players: Record<string, Player>

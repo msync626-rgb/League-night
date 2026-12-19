@@ -345,9 +345,26 @@ export function playerStats(d: LeagueData, scope: "career" | "season"): PlayerRo
     if (n.home_mvp && d.players[n.home_mvp]) get(n.home_mvp).mvp++
     if (n.away_mvp && d.players[n.away_mvp]) get(n.away_mvp).mvp++
   }
+  // Totals carried in from before the app (the league's stats sheet).
+  const carried = new Map<string, number>()
+  for (const h of d.history ?? []) {
+    if (!d.players[h.player_id]) continue
+    if (scope === "season" && season && h.season !== season) continue
+    const r = get(h.player_id)
+    r.gp += num(h.gp)
+    r.w += num(h.w)
+    r.l += num(h.l)
+    r.pts += num(h.pts)
+    r.pa += num(h.pa)
+    r.shut += num(h.shut)
+    r.br += num(h.br)
+    r.eb += num(h.eb)
+    r.mvp += num(h.mvp)
+    carried.set(h.player_id, (carried.get(h.player_id) ?? 0) + num(h.nights))
+  }
   for (const p of Object.values(d.players)) if (p.team_id) get(p.id)
   for (const r of m.values()) {
-    r.nights = r.nightSet.size
+    r.nights = r.nightSet.size + (carried.get(r.id) ?? 0)
     r.pct = r.gp ? r.w / r.gp : 0
     r.avg = r.gp ? r.pts / r.gp : 0
     r.gmPct = r.pts + r.pa ? r.pts / (r.pts + r.pa) : 0
