@@ -55,8 +55,8 @@ function LeagueApp() {
     <div className="min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
       <header className="bg-background/85 sticky top-0 z-40 border-b backdrop-blur supports-[backdrop-filter]:bg-background/70">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
-          <EightBall className="size-7" />
-          <span className="text-[17px] font-semibold tracking-tight">League Night</span>
+          <EightBall className="size-7 shrink-0" />
+          <span className="min-w-0 truncate text-[13px] font-bold tracking-wide sm:text-[17px]">INDEPENDENT BILLIARDS LEAGUE</span>
           <LiveDot status={league.status} season={league.data.league?.season} />
           <nav className="ml-auto hidden gap-1 md:flex" aria-label="Main">
             {TABS.map((t) => (
@@ -139,7 +139,7 @@ function LiveDot({ status, season }: { status: Status; season?: string }) {
     <span
       role="status"
       title={status === "offline" ? "Can't reach the league right now. What you see may be out of date." : undefined}
-      className="text-muted-foreground flex items-center gap-1.5 text-xs"
+      className="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs"
     >
       <span
         className={cn(
@@ -147,7 +147,7 @@ function LiveDot({ status, season }: { status: Status; season?: string }) {
           status === "live" ? "bg-win" : status === "connecting" ? "bg-accent" : "bg-loss",
         )}
       />
-      {label}
+      <span className="sr-only sm:not-sr-only">{label}</span>
     </span>
   )
 }
