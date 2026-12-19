@@ -193,12 +193,15 @@ export function GameDialog({
                   }}
                 >
                   {Object.values(d.players)
-                    .filter((p) => p.team_id !== (s === "home" ? night?.away_id : night?.home_id))
+                    .filter(
+                      (p) =>
+                        p.team_id === (s === "home" ? night?.home_id : night?.away_id) ||
+                        p.id === (s === "home" ? game.home_p : game.away_p),
+                    )
                     .sort((a, b) => a.name.localeCompare(b.name))
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} ({Number(p.handicap).toFixed(1)})
-                        {p.team_id !== (s === "home" ? night?.home_id : night?.away_id) ? " · sub" : ""}
                       </option>
                     ))}
                 </NativeSelect>

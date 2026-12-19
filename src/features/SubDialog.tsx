@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueData, Night, Side } from "@/lib/types"
-import { gamesOf, other, playerName, teamName } from "@/lib/scoring"
+import { gamesOf, playerName, roster, teamName } from "@/lib/scoring"
 import { setGamePlayer } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -14,40 +14,54 @@ const choice =
   "border bg-card hover:bg-muted data-[on=true]:border-primary data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"
 
 /**
- * Sub a player out for the rest of the night, once the match has started.
- * Every game they haven't played yet goes to the sub. Games already scored stay with the original player.
+ * Sub a player out starting at one round, once the match has started. Subs come from the team's own roster.
+ * The sub takes that player's unplayed games from this round on, or just this round. Scored games stay with the original player.
  */
-export function SubDialog({ d, night, open, onClose }: { d: LeagueData; night: Night; open: boolean; onClose: () => void }) {
+export function SubDialog({
+  d,
+  night,
+  round,
+  onClose,
+}: {
+  d: LeagueData
+  night: Night
+  /** The round the sub starts in. Null when closed. */
+  round: number | null
+  onClose: () => void
+}) {
   const [side, setSide] = useState<Side>("home")
   const [out, setOut] = useState("")
   const [inn, setInn] = useState("")
+  const [rest, setRest] = useState(true)
   const [busy, setBusy] = useState(false)
+  const open = round !== null
+  const r = round ?? 1
 
   useEffect(() => {
     if (open) {
       setSide("home")
       setOut("")
       setInn("")
+      setRest(r < 5)
     }
-  }, [open])
+  }, [open, r])
 
   const team = (s: Side) => (s === "home" ? night.home_id : night.away_id)
   const pid = (g: { home_p: string; away_p: string }) => (side === "home" ? g.home_p : g.away_p)
-  const left = gamesOf(d, night.id).filter((g) => !g.winner)
+  const all = gamesOf(d, night.id)
+  const inRange = (round: number) => (rest ? round >= r : round === r)
 
-  // Players on this side with games still to play tonight.
-  const outs = [...new Set(left.map(pid))]
+  // Players on this side with an unplayed game in this round.
+  const thisRound = all.filter((g) => g.round === r && !g.winner)
+  const outs = [...new Set(thisRound.map(pid))]
     .filter((id) => d.players[id])
-    .map((id) => ({ id, n: left.filter((g) => pid(g) === id).length }))
-    .sort((a, b) => playerName(d, a.id).localeCompare(playerName(d, b.id)))
+    .sort((a, b) => playerName(d, a).localeCompare(playerName(d, b)))
 
-  // Anyone not on the other team who isn't already playing for this side tonight.
-  const playing = new Set(left.map(pid))
-  const ins = Object.values(d.players)
-    .filter((p) => p.team_id !== team(other(side)) && !playing.has(p.id))
-    .sort((a, b) => Number(b.team_id === team(side)) - Number(a.team_id === team(side)) || a.name.localeCompare(b.name))
+  const toSwap = all.filter((g) => !g.winner && pid(g) === out && inRange(g.round))
 
-  const toSwap = left.filter((g) => pid(g) === out)
+  // Only this team's own players, and nobody already playing for them in the rounds being changed.
+  const busyIds = new Set(all.filter((g) => inRange(g.round)).map(pid))
+  const ins = roster(d, team(side)).filter((p) => !busyIds.has(p.id))
 
   async function go() {
     setBusy(true)
@@ -79,10 +93,10 @@ export function SubDialog({ d, night, open, onClose }: { d: LeagueData; night: N
     <Dialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Put in a sub</DialogTitle>
+          <DialogTitle>Put in a sub · Round {r}</DialogTitle>
           <DialogDescription>
-            The sub takes every game the player hasn't played yet tonight, using the sub's handicap. Games already scored stay
-            with the original player.
+            Pick a player from the team's own roster. The sub's handicap is used. Games already scored stay with the original
+            player.
           </DialogDescription>
         </DialogHeader>
 
@@ -118,27 +132,53 @@ export function SubDialog({ d, night, open, onClose }: { d: LeagueData; night: N
               ))}
             </NativeSelect>
           ) : (
-            <p className="text-muted-foreground text-sm">Nobody on this team has a game left to play.</p>
+            <p className="text-muted-foreground text-sm">Nobody on this team has an unplayed game in round {r}.</p>
           )}
         </section>
 
         <section className="grid gap-2">
           <Label htmlFor="sub-in">Who's going in?</Label>
           <NativeSelect id="sub-in" value={inn} disabled={!out} onChange={(e) => setInn(e.target.value)}>
-            <option value="">Pick the sub</option>
+            <option value="">{ins.length ? "Pick the sub" : "No one else on the roster is free"}</option>
             {ins.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} ({Number(p.handicap).toFixed(1)})
-                {p.team_id !== team(side) ? " · from another team" : ""}
               </option>
             ))}
           </NativeSelect>
         </section>
 
+        {r < 5 && (
+          <section className="grid gap-2">
+            <p className="font-semibold">For how long?</p>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  [true, "Rest of the night"],
+                  [false, `Just round ${r}`],
+                ] as const
+              ).map(([v, label]) => (
+                <button
+                  key={label}
+                  data-on={rest === v}
+                  onClick={() => {
+                    setRest(v)
+                    setInn("")
+                  }}
+                  className={cn("min-h-12 rounded-lg px-2 font-semibold", choice)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
         {out && inn && (
           <div className="bg-muted rounded-lg p-3 text-sm">
             <UserRoundPlus className="mr-1.5 inline size-4 align-[-3px]" />
-            <b>{playerName(d, inn)}</b> plays {toSwap.map((g) => `round ${g.round}`).join(", ")} in place of{" "}
+            <b>{playerName(d, inn)}</b> plays {toSwap.length === 1 ? "round" : "rounds"}{" "}
+            {toSwap.map((g) => g.round).join(", ")} in place of{" "}
             <b>{playerName(d, out)}</b>.
           </div>
         )}

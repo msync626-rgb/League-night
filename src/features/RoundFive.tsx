@@ -1,6 +1,5 @@
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
-import { NativeSelect } from "@/components/ui/native-select"
 import type { Game, LeagueData, Night, Side } from "@/lib/types"
 import { gamesOf, other, playerName, roster, teamName } from "@/lib/scoring"
 import { r5Answer, r5Cancel, r5Flip, r5Put } from "@/lib/api"
@@ -43,13 +42,6 @@ export function RoundFive({
       .map((id) => d.players[id])
       .sort((a, b) => a.name.localeCompare(b.name))
   }
-  const subs = (s: Side) => {
-    const shown = new Set(regulars(s).map((p) => p.id))
-    return Object.values(d.players)
-      .filter((p) => p.team_id !== team(other(s)) && !shown.has(p.id) && !used(s).has(p.id))
-      .sort((a, b) => a.name.localeCompare(b.name))
-  }
-
   const picker = (s: Side, onPick: (id: string) => void) => (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
@@ -59,16 +51,6 @@ export function RoundFive({
           </Button>
         ))}
       </div>
-      {subs(s).length > 0 && (
-        <NativeSelect aria-label="Pick a sub" className="max-w-xs" value="" onChange={(e) => e.target.value && onPick(e.target.value)}>
-          <option value="">Or pick a sub…</option>
-          {subs(s).map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name} ({Number(p.handicap).toFixed(1)})
-            </option>
-          ))}
-        </NativeSelect>
-      )}
     </div>
   )
 

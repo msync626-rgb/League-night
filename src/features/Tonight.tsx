@@ -29,7 +29,7 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
   const nights = useMemo(() => sortedNights(d), [d])
   const [picked, setPicked] = useState<string | null>(null)
   const [openGame, setOpenGame] = useState<string | null>(null)
-  const [subOpen, setSubOpen] = useState(false)
+  const [subRound, setSubRound] = useState<number | null>(null)
 
   const night: Night | undefined =
     (picked && d.nights[picked]) || nights.find((n) => n.status !== "final") || nights[0]
@@ -74,11 +74,6 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
             </option>
           ))}
         </NativeSelect>
-        {!final && done < games.length && (
-          <Button variant="outline" onClick={() => setSubOpen(true)}>
-            <UserRoundPlus /> Put in a sub
-          </Button>
-        )}
         <Button variant="outline" onClick={onSetup}>
           New night
         </Button>
@@ -148,6 +143,7 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
             games={rg}
             rr={result.rounds.find((x) => x.round === r)!}
             onOpen={setOpenGame}
+            onSub={!final && rg.some((g) => !g.winner) ? () => setSubRound(r) : undefined}
           />
         )
       })}
@@ -164,6 +160,7 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
             games={gs}
             rr={result.rounds.find((x) => x.round === 5)}
             onOpen={setOpenGame}
+            onSub={!final && gs.some((g) => !g.winner) ? () => setSubRound(5) : undefined}
           >
             {children}
           </RoundCard>
@@ -185,7 +182,7 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
         </Button>
       </div>
 
-      <SubDialog d={d} night={night} open={subOpen} onClose={() => setSubOpen(false)} />
+      <SubDialog d={d} night={night} round={subRound} onClose={() => setSubRound(null)} />
 
       <GameDialog
         d={d}
@@ -207,6 +204,7 @@ function RoundCard({
   games,
   rr,
   onOpen,
+  onSub,
   children,
 }: {
   title: string
@@ -216,6 +214,7 @@ function RoundCard({
   games: Game[]
   rr: RoundResult | undefined
   onOpen: (id: string) => void
+  onSub?: () => void
   children?: ReactNode
 }) {
   const home = teamName(d, night.home_id)
@@ -230,7 +229,13 @@ function RoundCard({
         <h3 className="font-semibold">{title}</h3>
         <span className="text-center">{breaking === "home" && breakTag}</span>
         <span className="text-center">{breaking === "away" && breakTag}</span>
-        <span />
+        <span className="flex justify-end">
+          {onSub && (
+            <Button variant="outline" size="sm" className="-my-1" onClick={onSub}>
+              <UserRoundPlus /> Sub
+            </Button>
+          )}
+        </span>
       </div>
 
       {games.map((g) => (
