@@ -13,6 +13,7 @@ This matches the IBL score sheet.
 - **Points:** winning a round is worth 2 points. Once all 5 rounds are in, the team with the most total balls for the night gets 3 more. A tie splits the points.
 - **Standings** add up points for the season. Total balls break ties.
 - **Rounds 1 to 4:** each of the 4 players plays all 4 on the other team once, and the break alternates (away team breaks round 1). **Round 5:** a coin flip decides who puts up first, then the teams take turns.
+- **Dues:** $3 for each game a player plays, so a full night is $15 a player and $60 a team. The Dues tab shows each night's dues per player and team, with Paid buttons (need the admin PIN), and season totals of what each team owes the league and each player owes their team. A sub pays for the games they played.
 - **Admin:** the Admin tab needs the league PIN. It holds team names and home bars, rosters, player handicaps and the weekly handicap review, the rules, the schedule and deleting nights. Starting a night stays open to everyone from the New night button.
 - **Subs:** each round has a **Sub** button. Pick the team, who's coming out and who's going in, then choose the rest of the night or just that round. Subs come only from that team's own roster, and the sub's handicap is used. Games already scored stay with the original player. In round 5, the whole roster shows when putting up a player.
 - **Timeouts:** 10 per team per night. Mark them when you score a game, and the sheet shows how many each team has left.

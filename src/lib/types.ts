@@ -123,6 +123,16 @@ export interface TeamHistory {
   sweep: number
 }
 
+/** A payment marked paid: a player's dues for a night, or a team's dues for a night. */
+export interface DuesPaid {
+  id: string
+  night_id: string
+  kind: "player" | "team"
+  ref_id: string
+  amount: number
+  paid_at: string
+}
+
 export interface LeagueData {
   history: PlayerHistory[]
   teamHistory: TeamHistory[]
@@ -132,4 +142,5 @@ export interface LeagueData {
   nights: Record<string, Night>
   games: Record<string, Game>
   schedule: Record<string, ScheduleRow>
+  dues: Record<string, DuesPaid>
 }

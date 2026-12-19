@@ -13,8 +13,8 @@ import { fmtDate, roster, sortedNights, sortedTeams, teamName, today } from "@/l
 import * as api from "@/lib/api"
 import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
 
-const PIN_KEY = "league-night-pin"
-const readPin = () => {
+export const PIN_KEY = "league-night-pin"
+export const readPin = () => {
   try {
     return localStorage.getItem(PIN_KEY) ?? ""
   } catch {

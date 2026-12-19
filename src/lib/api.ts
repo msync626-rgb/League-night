@@ -109,4 +109,8 @@ export const removePlayer = (pin: string, id: string) =>
   run<null>(sb().rpc("admin_remove_player", { p_pin: pin, p_id: id }))
 export const setSeason = (pin: string, season: string) =>
   run<null>(sb().rpc("admin_set_season", { p_pin: pin, p_season: season }))
+export const setPaid = (pin: string, night: string, kind: "player" | "team", ref: string, amount: number, paid: boolean) =>
+  run<null>(
+    sb().rpc("admin_set_paid", { p_pin: pin, p_night: night, p_kind: kind, p_ref: ref, p_amount: amount, p_paid: paid }),
+  )
 export const deleteNight = (pin: string, id: string) => run<null>(sb().rpc("admin_delete_night", { p_pin: pin, p_id: id }))

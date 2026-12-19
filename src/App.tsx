@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react"
-import { CalendarDays, CircleDot, ListOrdered, LockKeyhole, Users } from "lucide-react"
+import { Banknote, CalendarDays, CircleDot, ListOrdered, LockKeyhole, Users } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { EightBall } from "@/components/EightBall"
 import { configured } from "@/lib/supabase"
@@ -10,6 +10,7 @@ import { Players } from "@/features/Players"
 import { Admin, StartPage } from "@/features/Setup"
 import { Schedule } from "@/features/Schedule"
 import { NotConfigured } from "@/features/NotConfigured"
+import { Dues } from "@/features/Dues"
 import { cn } from "@/lib/utils"
 
 const TABS = [
@@ -17,6 +18,7 @@ const TABS = [
   { id: "schedule", label: "Schedule", icon: CalendarDays },
   { id: "standings", label: "Standings", icon: ListOrdered },
   { id: "players", label: "Players", icon: Users },
+  { id: "dues", label: "Dues", icon: Banknote },
   { id: "admin", label: "Admin", icon: LockKeyhole },
 ] as const satisfies readonly { id: string; label: string; icon: ComponentType<{ className?: string }> }[]
 /** "start" is the start-a-night page, opened from buttons rather than the tab bar. */
@@ -65,7 +67,7 @@ function LeagueApp() {
                 onClick={() => go(t.id)}
                 aria-current={tab === t.id || (tab === "start" && t.id === "tonight") ? "page" : undefined}
                 className={cn(
-                  "h-9 rounded-full px-4 text-sm font-medium transition-colors",
+                  "h-9 rounded-full px-3 text-sm font-medium transition-colors",
                   tab === t.id || (tab === "start" && t.id === "tonight") ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
                 )}
               >
@@ -99,6 +101,7 @@ function LeagueApp() {
           }}
         />
       )}
+      {tab === "dues" && <Dues data={league.data} onAdmin={() => go("admin")} />}
       {tab === "admin" && <Admin league={league} />}
 
       {/* Phone tab bar */}
@@ -106,7 +109,7 @@ function LeagueApp() {
         aria-label="Main"
         className="bg-background/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-5">
+        <div className="mx-auto grid max-w-lg grid-cols-6">
           {TABS.map((t) => {
             const Icon = t.icon
             const on = tab === t.id || (tab === "start" && t.id === "tonight")
