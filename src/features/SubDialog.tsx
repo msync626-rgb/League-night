@@ -125,9 +125,9 @@ export function SubDialog({
           {outs.length ? (
             <NativeSelect id="sub-out" value={out} onChange={(e) => setOut(e.target.value)}>
               <option value="">Pick a player</option>
-              {outs.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {playerName(d, o.id)} · {o.n} {o.n === 1 ? "game" : "games"} left
+              {outs.map((id) => (
+                <option key={id} value={id}>
+                  {playerName(d, id)}
                 </option>
               ))}
             </NativeSelect>
