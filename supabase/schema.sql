@@ -1,0 +1,379 @@
+-- League Night: database setup for Supabase.
+-- Paste this whole file into Supabase > SQL Editor > New query, then click Run.
+--
+-- BEFORE YOU RUN IT: change the PIN on the line marked "CHANGE THIS PIN" near the bottom.
+-- The PIN is what lets you add or change teams, players and the season.
+-- Anyone with the link can start nights and enter scores without a PIN.
+
+-- ---------- Tables ----------
+
+create table if not exists public.league (
+  id int primary key default 1 check (id = 1),
+  season text not null default '',
+  -- Which team gets the handicap difference added each round: the one whose players' handicaps add up 'lower' or 'higher'.
+  hcp_to text not null default 'lower' check (hcp_to in ('lower', 'higher')),
+  -- Standings points for winning a round. A tied round splits them.
+  round_points int not null default 2 check (round_points >= 0),
+  -- Extra balls added to a team's round total for an 8 on the break.
+  eb_bonus numeric not null default 3,
+  -- Standings points for the team with the most total balls on the night (balls + handicap + bonuses).
+  night_bonus int not null default 3 check (night_bonus >= 0),
+  -- Timeouts each team gets per night.
+  timeouts int not null default 10 check (timeouts >= 0)
+);
+insert into public.league (id, season) values (1, '') on conflict (id) do nothing;
+
+create table if not exists public.teams (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.players (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  team_id uuid references public.teams(id) on delete set null,
+  -- League handicaps run from 3.0 to 8.0.
+  handicap numeric(3,1) not null default 5.0 check (handicap between 3.0 and 8.0),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.nights (
+  id uuid primary key default gen_random_uuid(),
+  season text not null default '',
+  date date not null default current_date,
+  home_id uuid not null references public.teams(id),
+  away_id uuid not null references public.teams(id),
+  home_lineup uuid[] not null,
+  away_lineup uuid[] not null,
+  r5_first text check (r5_first in ('home', 'away')),
+  r5_pending jsonb,
+  status text not null default 'live' check (status in ('live', 'final')),
+  -- Each team's MVP for the night, picked by the other team.
+  home_mvp uuid references public.players(id),
+  away_mvp uuid references public.players(id),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.games (
+  id text primary key,
+  night_id uuid not null references public.nights(id) on delete cascade,
+  round int not null check (round between 1 and 5),
+  slot int not null check (slot between 0 and 3),
+  home_p uuid not null references public.players(id),
+  away_p uuid not null references public.players(id),
+  -- Each player's handicap when the game was set up, so later changes don't rewrite old nights.
+  home_hcp numeric not null default 0,
+  away_hcp numeric not null default 0,
+  winner text check (winner in ('home', 'away')),
+  loser_balls int not null default 0 check (loser_balls between 0 and 7),
+  end_type text not null default 'normal' check (end_type in ('normal', 'early8', 'scratch8')),
+  br boolean not null default false,
+  eb boolean not null default false,
+  -- Timeout used by the home / away player in this game.
+  home_to boolean not null default false,
+  away_to boolean not null default false,
+  updated_at timestamptz not null default now(),
+  unique (night_id, round, slot)
+);
+create index if not exists games_night_idx on public.games (night_id);
+
+-- Holds the admin PIN. Row level security is on with no policies, so the app can never read it.
+create table if not exists public.admin_secret (
+  id int primary key default 1 check (id = 1),
+  pin text not null
+);
+
+-- ---------- Who can do what ----------
+
+alter table public.league enable row level security;
+alter table public.teams enable row level security;
+alter table public.players enable row level security;
+alter table public.nights enable row level security;
+alter table public.games enable row level security;
+alter table public.admin_secret enable row level security;
+
+-- Everyone can read the league data.
+drop policy if exists "read league" on public.league;
+create policy "read league" on public.league for select to anon, authenticated using (true);
+drop policy if exists "read teams" on public.teams;
+create policy "read teams" on public.teams for select to anon, authenticated using (true);
+drop policy if exists "read players" on public.players;
+create policy "read players" on public.players for select to anon, authenticated using (true);
+drop policy if exists "read nights" on public.nights;
+create policy "read nights" on public.nights for select to anon, authenticated using (true);
+drop policy if exists "read games" on public.games;
+create policy "read games" on public.games for select to anon, authenticated using (true);
+
+-- Anyone can enter or fix a game's score, pick MVPs, and finish or reopen a night. Nothing else directly.
+drop policy if exists "score games" on public.games;
+create policy "score games" on public.games for update to anon, authenticated using (true) with check (true);
+drop policy if exists "finish nights" on public.nights;
+create policy "finish nights" on public.nights for update to anon, authenticated using (true) with check (true);
+
+revoke insert, update, delete on public.games from anon, authenticated;
+grant update (winner, loser_balls, end_type, br, eb, home_to, away_to, updated_at) on public.games to anon, authenticated;
+revoke insert, update, delete on public.nights from anon, authenticated;
+grant update (status, home_mvp, away_mvp) on public.nights to anon, authenticated;
+revoke insert, update, delete on public.teams, public.players, public.league from anon, authenticated;
+revoke all on public.admin_secret from anon, authenticated;
+
+-- ---------- Starting nights and round 5 (open to everyone) ----------
+
+create or replace function public.start_night(
+  p_date date, p_home uuid, p_away uuid, p_home_lineup uuid[], p_away_lineup uuid[]
+) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare
+  v_id uuid;
+  v_season text;
+  r int;
+  i int;
+begin
+  if p_home = p_away then raise exception 'Pick two different teams.'; end if;
+  if coalesce(array_length(p_home_lineup, 1), 0) <> 4 or coalesce(array_length(p_away_lineup, 1), 0) <> 4 then
+    raise exception 'Each lineup needs 4 players.';
+  end if;
+  select season into v_season from league where id = 1;
+  insert into nights (season, date, home_id, away_id, home_lineup, away_lineup)
+  values (coalesce(v_season, ''), coalesce(p_date, current_date), p_home, p_away, p_home_lineup, p_away_lineup)
+  returning id into v_id;
+  -- Rounds 1 to 4: each home player plays every away player once.
+  for r in 1..4 loop
+    for i in 0..3 loop
+      insert into games (id, night_id, round, slot, home_p, away_p, home_hcp, away_hcp)
+      select v_id::text || '-' || r || '-' || i, v_id, r, i, h.id, a.id, h.handicap, a.handicap
+      from players h, players a
+      where h.id = p_home_lineup[i + 1] and a.id = p_away_lineup[((i + r - 1) % 4) + 1];
+    end loop;
+  end loop;
+  return v_id;
+end $$;
+
+create or replace function public.r5_flip(p_night uuid) returns text
+language plpgsql security definer set search_path = public as $$
+declare v text;
+begin
+  update nights set r5_first = case when random() < 0.5 then 'home' else 'away' end
+  where id = p_night and r5_first is null;
+  select r5_first into v from nights where id = p_night;
+  return v;
+end $$;
+
+-- The team whose turn it is puts up a player.
+create or replace function public.r5_put(p_night uuid, p_player uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  n nights;
+  k int;
+  v_turn text;
+begin
+  select * into n from nights where id = p_night for update;
+  if n.id is null then raise exception 'That night was not found.'; end if;
+  if n.r5_first is null then raise exception 'Flip the coin first.'; end if;
+  select count(*) into k from games where night_id = p_night and round = 5;
+  if k >= 4 then raise exception 'Round 5 is already full.'; end if;
+  v_turn := case when k % 2 = 0 then n.r5_first
+                 when n.r5_first = 'home' then 'away' else 'home' end;
+  -- Subs are allowed, so only refuse a player who belongs to the other team.
+  if not exists (select 1 from players where id = p_player)
+     or exists (
+    select 1 from players
+    where id = p_player and team_id = case when v_turn = 'home' then n.away_id else n.home_id end
+  ) then raise exception 'It''s the other team''s turn to put up a player.'; end if;
+  if exists (
+    select 1 from games where night_id = p_night and round = 5
+      and (case when v_turn = 'home' then home_p else away_p end) = p_player
+  ) then raise exception 'That player already played in round 5.'; end if;
+  update nights set r5_pending = jsonb_build_object('side', v_turn, 'pid', p_player) where id = p_night;
+end $$;
+
+-- The other team answers with who plays them, which creates the game.
+create or replace function public.r5_answer(p_night uuid, p_player uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare
+  n nights;
+  k int;
+  v_side text;
+  v_pid uuid;
+begin
+  select * into n from nights where id = p_night for update;
+  if n.r5_pending is null then raise exception 'Nobody has been put up yet.'; end if;
+  select count(*) into k from games where night_id = p_night and round = 5;
+  if k >= 4 then raise exception 'Round 5 is already full.'; end if;
+  v_side := n.r5_pending ->> 'side';
+  v_pid := (n.r5_pending ->> 'pid')::uuid;
+  if not exists (select 1 from players where id = p_player)
+     or exists (
+    select 1 from players
+    where id = p_player and team_id = case when v_side = 'home' then n.home_id else n.away_id end
+  ) then raise exception 'Pick a player from the other team.'; end if;
+  if exists (
+    select 1 from games where night_id = p_night and round = 5
+      and (case when v_side = 'home' then away_p else home_p end) = p_player
+  ) then raise exception 'That player already played in round 5.'; end if;
+  insert into games (id, night_id, round, slot, home_p, away_p, home_hcp, away_hcp)
+  select p_night::text || '-5-' || k, p_night, 5, k, h.id, a.id, h.handicap, a.handicap
+  from players h, players a
+  where h.id = case when v_side = 'home' then v_pid else p_player end
+    and a.id = case when v_side = 'home' then p_player else v_pid end;
+  update nights set r5_pending = null where id = p_night;
+end $$;
+
+create or replace function public.r5_cancel(p_night uuid) returns void
+language sql security definer set search_path = public as $$
+  update nights set r5_pending = null where id = p_night;
+$$;
+
+-- Swap the player in a game that hasn't been scored yet, for example to put in a sub.
+create or replace function public.set_game_player(p_game text, p_side text, p_player uuid) returns void
+language plpgsql security definer set search_path = public as $$
+declare g games; v_hcp numeric;
+begin
+  select * into g from games where id = p_game for update;
+  if g.id is null then raise exception 'That game was not found.'; end if;
+  if g.winner is not null then raise exception 'Clear the result before changing the player.'; end if;
+  select handicap into v_hcp from players where id = p_player;
+  if v_hcp is null then raise exception 'That player was not found.'; end if;
+  if p_side = 'home' then
+    update games set home_p = p_player, home_hcp = v_hcp, updated_at = now() where id = p_game;
+  else
+    update games set away_p = p_player, away_hcp = v_hcp, updated_at = now() where id = p_game;
+  end if;
+end $$;
+
+-- ---------- Admin actions (need the PIN) ----------
+
+create or replace function public.pin_ok(p_pin text) returns boolean
+language sql security definer set search_path = public stable as $$
+  select exists (select 1 from admin_secret where id = 1 and pin = p_pin);
+$$;
+
+create or replace function public.check_pin(p_pin text) returns boolean
+language sql security definer set search_path = public stable as $$
+  select public.pin_ok(p_pin);
+$$;
+
+create or replace function public.admin_save_team(p_pin text, p_id uuid, p_name text) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  if coalesce(trim(p_name), '') = '' then raise exception 'Give the team a name.'; end if;
+  if p_id is null then
+    insert into teams (name) values (trim(p_name)) returning id into v_id;
+  else
+    update teams set name = trim(p_name) where id = p_id returning id into v_id;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.admin_remove_team(p_pin text, p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  if exists (select 1 from nights where home_id = p_id or away_id = p_id) then
+    raise exception 'This team has played nights, so it stays to keep the standings right. Rename it instead.';
+  end if;
+  update players set team_id = null where team_id = p_id;
+  delete from teams where id = p_id;
+end $$;
+
+create or replace function public.admin_save_player(p_pin text, p_id uuid, p_name text, p_team uuid, p_handicap numeric) returns uuid
+language plpgsql security definer set search_path = public as $$
+declare v_id uuid;
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  if coalesce(trim(p_name), '') = '' then raise exception 'Give the player a name.'; end if;
+  if p_handicap is not null and (p_handicap < 3.0 or p_handicap > 8.0) then
+    raise exception 'Handicaps go from 3.0 to 8.0.';
+  end if;
+  if p_id is null then
+    insert into players (name, team_id, handicap) values (trim(p_name), p_team, coalesce(p_handicap, 5.0)) returning id into v_id;
+  else
+    update players set name = trim(p_name), team_id = p_team, handicap = coalesce(p_handicap, 5.0)
+    where id = p_id returning id into v_id;
+  end if;
+  return v_id;
+end $$;
+
+create or replace function public.admin_remove_player(p_pin text, p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  if exists (select 1 from games where home_p = p_id or away_p = p_id) then
+    raise exception 'This player has games on record. Set their team to No team instead, so their stats stay.';
+  end if;
+  delete from players where id = p_id;
+end $$;
+
+create or replace function public.admin_set_season(p_pin text, p_season text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  update league set season = coalesce(trim(p_season), '') where id = 1;
+end $$;
+
+create or replace function public.admin_set_rules(
+  p_pin text, p_hcp_to text, p_round_points int, p_eb_bonus numeric, p_night_bonus int, p_timeouts int
+) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  update league set hcp_to = p_hcp_to, round_points = p_round_points, eb_bonus = p_eb_bonus,
+    night_bonus = p_night_bonus, timeouts = p_timeouts
+  where id = 1;
+end $$;
+
+-- Fix one game's handicaps (for example if a player's handicap was wrong on the night).
+create or replace function public.admin_set_game_hcp(p_pin text, p_id text, p_home numeric, p_away numeric) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  update games set home_hcp = coalesce(p_home, 0), away_hcp = coalesce(p_away, 0) where id = p_id;
+end $$;
+
+create or replace function public.admin_delete_night(p_pin text, p_id uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  delete from nights where id = p_id;
+end $$;
+
+-- ---------- Access for the app (reading, and calling the functions above) ----------
+
+grant usage on schema public to anon, authenticated;
+grant select on public.league, public.teams, public.players, public.nights, public.games to anon, authenticated;
+grant execute on function
+  public.start_night(date, uuid, uuid, uuid[], uuid[]),
+  public.r5_flip(uuid), public.r5_put(uuid, uuid), public.r5_answer(uuid, uuid), public.r5_cancel(uuid),
+  public.set_game_player(text, text, uuid),
+  public.check_pin(text),
+  public.admin_save_team(text, uuid, text), public.admin_remove_team(text, uuid),
+  public.admin_save_player(text, uuid, text, uuid, numeric), public.admin_remove_player(text, uuid),
+  public.admin_set_season(text, text), public.admin_set_rules(text, text, int, numeric, int, int),
+  public.admin_set_game_hcp(text, text, numeric, numeric), public.admin_delete_night(text, uuid)
+to anon, authenticated;
+
+-- The PIN helper stays private; the app uses check_pin.
+revoke execute on function public.pin_ok(text) from public, anon, authenticated;
+
+-- ---------- Live updates ----------
+
+do $$
+declare t text;
+begin
+  foreach t in array array['league', 'teams', 'players', 'nights', 'games'] loop
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t
+    ) then
+      execute format('alter publication supabase_realtime add table public.%I', t);
+    end if;
+  end loop;
+end $$;
+
+-- ---------- Your PIN ----------
+
+insert into public.admin_secret (id, pin) values (1, 'CHANGE-ME-1234')  -- CHANGE THIS PIN
+on conflict (id) do update set pin = excluded.pin;

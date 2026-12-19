@@ -1,0 +1,418 @@
+import { useMemo, useState, type ReactNode } from "react"
+import { Award, Timer } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { NativeSelect } from "@/components/ui/native-select"
+import type { LeagueApi } from "@/hooks/useLeague"
+import type { Game, LeagueData, Night, Side } from "@/lib/types"
+import {
+  fmtDate,
+  gamesOf,
+  nightResult,
+  nightSummary,
+  playerName,
+  points,
+  sortedNights,
+  teamName,
+  timeoutsLeft,
+  type RoundResult,
+} from "@/lib/scoring"
+import { setMvp, setNightStatus } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { GameDialog } from "./GameDialog"
+import { RoundFive } from "./RoundFive"
+
+export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
+
+export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () => void }) {
+  const d = league.data
+  const nights = useMemo(() => sortedNights(d), [d])
+  const [picked, setPicked] = useState<string | null>(null)
+  const [openGame, setOpenGame] = useState<string | null>(null)
+
+  const night: Night | undefined =
+    (picked && d.nights[picked]) || nights.find((n) => n.status !== "final") || nights[0]
+
+  if (!night) {
+    if (!league.loaded) return <p className="text-muted-foreground mx-auto max-w-5xl px-4 py-10">Loading the league…</p>
+    return (
+      <div className="mx-auto grid max-w-5xl justify-items-start gap-3 px-4 py-14">
+        <h2 className="font-display text-3xl">No nights yet</h2>
+        <p className="text-muted-foreground max-w-prose">
+          Add your teams and players, then start a night. Everyone with the link sees scores the moment they're tapped in.
+        </p>
+        <Button size="lg" onClick={onSetup}>
+          Go to setup
+        </Button>
+      </div>
+    )
+  }
+
+  const games = gamesOf(d, night.id)
+  const result = nightResult(d, night.id)
+  const [toHome, toAway] = timeoutsLeft(d, night.id)
+  const done = games.filter((g) => g.winner).length
+  const final = night.status === "final"
+  const home = teamName(d, night.home_id)
+  const away = teamName(d, night.away_id)
+  const lead = (i: 0 | 1) => result.roundPts[i] > result.roundPts[1 - i]
+
+  return (
+    <main className="mx-auto grid max-w-5xl gap-4 px-4 py-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <NativeSelect
+          aria-label="Pick a night"
+          className="min-w-0 flex-1 basis-64"
+          value={night.id}
+          onChange={(e) => setPicked(e.target.value)}
+        >
+          {nights.map((n) => (
+            <option key={n.id} value={n.id}>
+              {fmtDate(n.date)} · {teamName(d, n.away_id)} @ {teamName(d, n.home_id)}
+              {n.status === "final" ? " · final" : ""}
+            </option>
+          ))}
+        </NativeSelect>
+        <Button variant="outline" onClick={onSetup}>
+          New night
+        </Button>
+      </div>
+
+      {/* Match summary */}
+      <section className="bg-card overflow-hidden rounded-2xl border shadow-xs">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
+          <h2 className="font-display text-xl sm:text-2xl">
+            {away} <span className="text-muted-foreground font-medium">@</span> {home}
+          </h2>
+          <span
+            className={cn(
+              "rounded-full px-2.5 py-0.5 text-xs font-semibold",
+              final ? "bg-muted text-muted-foreground" : "bg-win/15 text-win",
+            )}
+          >
+            {final ? "Final" : `Live · ${done} of ${games.length} games`}
+          </span>
+        </div>
+        <p className="text-muted-foreground px-4 pb-3 text-sm">{fmtDate(night.date)}</p>
+        <table className="num w-full text-sm">
+          <thead>
+            <tr className="text-muted-foreground border-y text-xs">
+              <th className="px-4 py-2 text-left font-medium">Team</th>
+              <th className="w-16 py-2 text-right font-medium">Pts</th>
+              <th className="w-20 py-2 text-right font-medium">Balls</th>
+              <th className="w-20 px-4 py-2 text-right font-medium">Timeouts</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(
+              [
+                [home, 0, toHome],
+                [away, 1, toAway],
+              ] as const
+            ).map(([name, i, to]) => (
+              <tr key={i} className="border-b last:border-0">
+                <td className="px-4 py-3 text-base font-semibold">{name}</td>
+                <td className={cn("py-3 text-right text-2xl font-bold", lead(i) ? "text-win" : lead(i === 0 ? 1 : 0) ? "text-loss" : "")}>
+                  {fmt(result.roundPts[i])}
+                </td>
+                <td className="py-3 text-right text-base font-semibold">{fmt(result.balls[i])}</td>
+                <td className="text-muted-foreground px-4 py-3 text-right">{to} left</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {result.complete && result.nightBonus.some(Boolean) && (
+          <p className="text-muted-foreground border-t px-4 py-2 text-xs">
+            Includes {fmt(Math.max(...result.nightBonus))} bonus points for most balls
+            {result.nightBonus[0] === result.nightBonus[1] ? " (split, tied)" : ` to ${result.nightBonus[0] ? home : away}`}.
+          </p>
+        )}
+      </section>
+
+      {[1, 2, 3, 4].map((r) => {
+        const rg = games.filter((g) => g.round === r)
+        if (!rg.length) return null
+        return (
+          <RoundCard
+            key={r}
+            title={`Round ${r}`}
+            breaking={r % 2 === 1 ? "away" : "home"}
+            d={d}
+            night={night}
+            games={rg}
+            rr={result.rounds.find((x) => x.round === r)!}
+            onOpen={setOpenGame}
+          />
+        )
+      })}
+
+      <RoundFive
+        d={d}
+        night={night}
+        games={games.filter((g) => g.round === 5)}
+        card={(gs, children) => (
+          <RoundCard
+            title="Round 5"
+            d={d}
+            night={night}
+            games={gs}
+            rr={result.rounds.find((x) => x.round === 5)}
+            onOpen={setOpenGame}
+          >
+            {children}
+          </RoundCard>
+        )}
+      />
+
+      <Summary d={d} night={night} onSaved={(n) => league.put("nights", n as unknown as { id: string })} />
+
+      <div className="flex justify-end pb-6">
+        <Button
+          variant={final ? "outline" : "default"}
+          size="lg"
+          onClick={async () => {
+            const r = await setNightStatus(night.id, final ? "live" : "final")
+            if (r.ok && r.data) league.put("nights", r.data as unknown as { id: string })
+          }}
+        >
+          {final ? "Reopen night" : "Finish night"}
+        </Button>
+      </div>
+
+      <GameDialog
+        d={d}
+        game={openGame ? d.games[openGame] : undefined}
+        onClose={() => setOpenGame(null)}
+        onSaved={(g) => league.put("games", g as unknown as { id: string })}
+      />
+    </main>
+  )
+}
+
+/* ---------- One round, laid out like the paper sheet ---------- */
+
+function RoundCard({
+  title,
+  breaking,
+  d,
+  night,
+  games,
+  rr,
+  onOpen,
+  children,
+}: {
+  title: string
+  breaking?: Side
+  d: LeagueData
+  night: Night
+  games: Game[]
+  rr: RoundResult | undefined
+  onOpen: (id: string) => void
+  children?: ReactNode
+}) {
+  const home = teamName(d, night.home_id)
+  const away = teamName(d, night.away_id)
+  const scoreCls = (rr: RoundResult, i: 0 | 1) =>
+    !rr.complete ? "" : rr.total[i] > rr.total[1 - i] ? "text-win" : rr.total[i] < rr.total[1 - i] ? "text-loss" : ""
+  const breakTag = <span className="bg-win/15 text-win rounded px-1.5 py-0.5 text-[10px] font-semibold">Breaking</span>
+
+  return (
+    <section className="bg-card overflow-hidden rounded-2xl border shadow-xs">
+      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 py-2.5">
+        <h3 className="font-semibold">{title}</h3>
+        <span className="text-center">{breaking === "home" && breakTag}</span>
+        <span className="text-center">{breaking === "away" && breakTag}</span>
+        <span />
+      </div>
+
+      {games.map((g) => (
+        <GameRow key={g.id} g={g} d={d} night={night} onOpen={() => onOpen(g.id)} />
+      ))}
+
+      {rr && rr.games > 0 && (
+        <div className="num text-sm">
+          <Row muted left={fmt(rr.hcp[0])} right={fmt(rr.hcp[1])} label="Team handicap" />
+          {rr.bonus.some(Boolean) && (
+            <Row
+              label={`${rr.bonus[0] ? away : home} giving up ${fmt(Math.max(...rr.bonus))} balls`}
+              a={rr.bonus[0] ? `+${fmt(rr.bonus[0])}` : ""}
+              b={rr.bonus[1] ? `+${fmt(rr.bonus[1])}` : ""}
+            />
+          )}
+          {rr.ebBy.map((x, i) => (
+            <Row
+              key={i}
+              label={`8 on the break (${playerName(d, x.player)})`}
+              a={x.side === "home" ? `+${fmt(d.league?.eb_bonus ?? 3)}` : ""}
+              b={x.side === "away" ? `+${fmt(d.league?.eb_bonus ?? 3)}` : ""}
+            />
+          ))}
+          <div className="bg-muted/60 grid grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 px-3 py-2.5">
+            <span className="text-muted-foreground text-xs">
+              {rr.winner ? (rr.winner === "tie" ? "Tied round" : `${rr.winner === "home" ? home : away} win the round`) : "Round total"}
+            </span>
+            <span className={cn("text-center text-lg font-bold", scoreCls(rr, 0))}>{fmt(rr.total[0])}</span>
+            <span className={cn("text-center text-lg font-bold", scoreCls(rr, 1))}>{fmt(rr.total[1])}</span>
+            <span className="text-muted-foreground text-right text-xs">
+              {rr.winner && rr.winner !== "tie" ? `+${fmt(Math.max(...rr.award))} pts` : ""}
+            </span>
+          </div>
+        </div>
+      )}
+      {children}
+    </section>
+  )
+}
+
+function Row({ label, left, right, a, b, muted }: { label: string; left?: string; right?: string; a?: string; b?: string; muted?: boolean }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 py-1.5">
+      {left !== undefined ? (
+        <>
+          <span className="text-muted-foreground text-right text-xs">{left}</span>
+          <span className="text-muted-foreground col-span-2 text-center text-[11px]">{label}</span>
+          <span className="text-muted-foreground text-left text-xs">{right}</span>
+        </>
+      ) : (
+        <>
+          <span className={cn("truncate text-xs", muted ? "text-muted-foreground" : "")}>{label}</span>
+          <span className="text-center font-semibold">{a}</span>
+          <span className="text-center font-semibold">{b}</span>
+          <span />
+        </>
+      )}
+    </div>
+  )
+}
+
+function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night; onOpen: () => void }) {
+  const [h, a] = points(g)
+  const sub = (pid: string, side: Side) => {
+    const p = d.players[pid]
+    return !!p && p.team_id !== (side === "home" ? night.home_id : night.away_id)
+  }
+  const cls = (side: Side) => (!g.winner ? "text-muted-foreground" : g.winner === side ? "text-win" : "text-loss")
+  const mark = (side: Side) => {
+    if (!g.winner) return null
+    const won = g.winner === side
+    const tags: string[] = []
+    if (won && g.eb) tags.push("8B")
+    if (won && g.br) tags.push("B&R")
+    if (!won && g.end_type === "early8") tags.push("e8")
+    if (!won && g.end_type === "scratch8") tags.push("s8")
+    return tags.length ? <span className="block text-[9px] leading-none font-bold tracking-wide opacity-80">{tags.join(" ")}</span> : null
+  }
+  const name = (pid: string, hcp: number, side: Side, to: boolean) => (
+    <span className={cn("flex min-w-0 items-center gap-1", side === "away" && "justify-start")}>
+      <span className="truncate">
+        {sub(pid, side) && <span className="text-muted-foreground text-xs">Sub · </span>}
+        {playerName(d, pid)}
+        <span className="text-muted-foreground"> ({Number(hcp).toFixed(1)})</span>
+      </span>
+      {to && <Timer className="text-loss size-3.5 shrink-0" aria-label="Timeout used" />}
+    </span>
+  )
+  return (
+    <button
+      onClick={onOpen}
+      className="hover:bg-muted/60 focus-visible:bg-muted grid min-h-12 w-full grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 text-left text-sm outline-none"
+    >
+      <span className="flex justify-end text-right">{name(g.home_p, g.home_hcp, "home", g.home_to)}</span>
+      <span className={cn("num text-center text-base font-semibold", cls("home"))}>
+        {g.winner ? h : "–"}
+        {mark("home")}
+      </span>
+      <span className={cn("num text-center text-base font-semibold", cls("away"))}>
+        {g.winner ? a : "–"}
+        {mark("away")}
+      </span>
+      {name(g.away_p, g.away_hcp, "away", g.away_to)}
+    </button>
+  )
+}
+
+/* ---------- Player summary ---------- */
+
+function Summary({ d, night, onSaved }: { d: LeagueData; night: Night; onSaved: (n: Night) => void }) {
+  return (
+    <section className="grid gap-3">
+      <h3 className="font-display text-xl">Player summary</h3>
+      {(["home", "away"] as Side[]).map((side) => {
+        const rows = nightSummary(d, night.id, side)
+        const picker = teamName(d, side === "home" ? night.away_id : night.home_id)
+        const current = (side === "home" ? night.home_mvp : night.away_mvp) ?? ""
+        return (
+          <div key={side} className="bg-card overflow-hidden rounded-2xl border shadow-xs">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2.5">
+              <span className="text-sm font-medium">
+                <Award className="text-accent fill-accent/30 mr-1 inline size-4 align-[-3px]" />
+                MVP, picked by {picker}
+              </span>
+              <NativeSelect
+                aria-label={`MVP for ${teamName(d, side === "home" ? night.home_id : night.away_id)}`}
+                className="ml-auto w-auto min-w-44"
+                value={current}
+                onChange={async (e) => {
+                  const r = await setMvp(night.id, side, e.target.value || null)
+                  if (r.ok && r.data) onSaved(r.data)
+                }}
+              >
+                <option value="">Not picked yet</option>
+                {rows.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="overflow-x-auto">
+            <table className="num w-full min-w-[30rem] text-sm">
+              <thead>
+                <tr className="text-muted-foreground border-b text-xs">
+                  <th className="px-3 py-2 text-left font-semibold text-foreground">
+                    {teamName(d, side === "home" ? night.home_id : night.away_id)}
+                  </th>
+                  <th className="px-1 py-2 text-right font-medium">Hcp</th>
+                  {[1, 2, 3, 4, 5].map((r) => (
+                    <th key={r} className="w-9 px-1 py-2 text-center font-medium">
+                      {r}
+                    </th>
+                  ))}
+                  <th className="px-2 py-2 text-right font-medium">Total</th>
+                  <th className="px-3 py-2 text-right font-medium">Gave up</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id} className="border-b last:border-0">
+                    <td className="px-3 py-2">
+                      <span className="flex items-center gap-1.5 font-medium">
+                        {r.sub && <span className="text-muted-foreground text-xs">Sub ·</span>}
+                        {r.name}
+                        {r.mvp && <Award className="text-accent size-4 fill-accent/30" aria-label="MVP" />}
+                      </span>
+                    </td>
+                    <td className="text-muted-foreground px-1 py-2 text-right">{r.hcp.toFixed(1)}</td>
+                    {r.rounds.map((v, i) => (
+                      <td key={i} className={cn("px-1 py-2 text-center", v === null ? "" : v === 10 ? "text-win" : "text-loss")}>
+                        {v ?? ""}
+                        {r.marks[i].eb && <span className="block text-[9px] font-bold">8B</span>}
+                        {r.marks[i].br && !r.marks[i].eb && <span className="block text-[9px] font-bold">B&amp;R</span>}
+                        {r.marks[i].e8 && <span className="block text-[9px] font-bold">e8</span>}
+                      </td>
+                    ))}
+                    <td className="px-2 py-2 text-right font-semibold">{r.total}</td>
+                    <td className="text-muted-foreground px-3 py-2 text-right">{r.gaveUp}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            </div>
+          </div>
+        )
+      })}
+      <p className="text-muted-foreground text-xs">
+        8B is an 8 on the break, B&amp;R a break and run, e8 an 8 sunk early. The ribbon marks each team's MVP, picked by the other team.
+      </p>
+    </section>
+  )
+}

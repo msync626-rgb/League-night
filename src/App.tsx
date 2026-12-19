@@ -1,0 +1,127 @@
+import { useEffect, useState, type ComponentType } from "react"
+import { CircleDot, ListOrdered, Settings2, Users } from "lucide-react"
+import { Toaster } from "@/components/ui/sonner"
+import { EightBall } from "@/components/EightBall"
+import { configured } from "@/lib/supabase"
+import { useLeague, type Status } from "@/hooks/useLeague"
+import { Tonight } from "@/features/Tonight"
+import { Standings } from "@/features/Standings"
+import { Players } from "@/features/Players"
+import { Setup } from "@/features/Setup"
+import { NotConfigured } from "@/features/NotConfigured"
+import { cn } from "@/lib/utils"
+
+const TABS = [
+  { id: "tonight", label: "Tonight", icon: CircleDot },
+  { id: "standings", label: "Standings", icon: ListOrdered },
+  { id: "players", label: "Players", icon: Users },
+  { id: "setup", label: "Setup", icon: Settings2 },
+] as const satisfies readonly { id: string; label: string; icon: ComponentType<{ className?: string }> }[]
+type Tab = (typeof TABS)[number]["id"]
+
+const fromHash = (): Tab => {
+  const h = window.location.hash.slice(1)
+  return (TABS.find((t) => t.id === h)?.id ?? "tonight") as Tab
+}
+
+export default function App() {
+  if (!configured) return <NotConfigured />
+  return <LeagueApp />
+}
+
+function LeagueApp() {
+  const league = useLeague()
+  const [tab, setTab] = useState<Tab>(fromHash)
+
+  useEffect(() => {
+    const onHash = () => setTab(fromHash())
+    window.addEventListener("hashchange", onHash)
+    return () => window.removeEventListener("hashchange", onHash)
+  }, [])
+
+  const go = (t: Tab) => {
+    setTab(t)
+    window.history.replaceState(null, "", "#" + t)
+    window.scrollTo({ top: 0 })
+  }
+
+  return (
+    <div className="min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
+      <header className="bg-background/85 sticky top-0 z-40 border-b backdrop-blur supports-[backdrop-filter]:bg-background/70">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
+          <EightBall className="size-7" />
+          <span className="text-[17px] font-semibold tracking-tight">League Night</span>
+          <LiveDot status={league.status} season={league.data.league?.season} />
+          <nav className="ml-auto hidden gap-1 md:flex" aria-label="Main">
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => go(t.id)}
+                aria-current={tab === t.id ? "page" : undefined}
+                className={cn(
+                  "h-9 rounded-full px-4 text-sm font-medium transition-colors",
+                  tab === t.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      {tab === "tonight" && <Tonight league={league} onSetup={() => go("setup")} />}
+      {tab === "standings" && <Standings data={league.data} />}
+      {tab === "players" && <Players data={league.data} />}
+      {tab === "setup" && <Setup league={league} onStarted={() => go("tonight")} />}
+
+      {/* Phone tab bar */}
+      <nav
+        aria-label="Main"
+        className="bg-background/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+      >
+        <div className="mx-auto grid max-w-md grid-cols-4">
+          {TABS.map((t) => {
+            const Icon = t.icon
+            const on = tab === t.id
+            return (
+              <button
+                key={t.id}
+                onClick={() => go(t.id)}
+                aria-current={on ? "page" : undefined}
+                className={cn(
+                  "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium",
+                  on ? "text-primary" : "text-muted-foreground",
+                )}
+              >
+                <Icon className={cn("size-[22px]", on && "stroke-[2.4]")} />
+                {t.label}
+              </button>
+            )
+          })}
+        </div>
+      </nav>
+      <Toaster />
+    </div>
+  )
+}
+
+function LiveDot({ status, season }: { status: Status; season?: string }) {
+  const label =
+    status === "live" ? (season ? `Live · ${season}` : "Live") : status === "connecting" ? "Connecting…" : "Offline"
+  return (
+    <span
+      role="status"
+      title={status === "offline" ? "Can't reach the league right now. What you see may be out of date." : undefined}
+      className="text-muted-foreground flex items-center gap-1.5 text-xs"
+    >
+      <span
+        className={cn(
+          "size-2 rounded-full",
+          status === "live" ? "bg-win" : status === "connecting" ? "bg-accent" : "bg-loss",
+        )}
+      />
+      {label}
+    </span>
+  )
+}

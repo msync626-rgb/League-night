@@ -1,0 +1,114 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* Dark mode follows the phone's setting. */
+@custom-variant dark (@media (prefers-color-scheme: dark));
+
+:root {
+  --radius: 0.75rem;
+  --background: oklch(0.985 0.003 160);
+  --foreground: oklch(0.19 0.01 160);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.19 0.01 160);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.19 0.01 160);
+  --primary: oklch(0.44 0.095 158);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.95 0.01 160);
+  --secondary-foreground: oklch(0.22 0.01 160);
+  --muted: oklch(0.955 0.006 160);
+  --muted-foreground: oklch(0.47 0.02 160);
+  --accent: oklch(0.86 0.17 92);
+  --accent-foreground: oklch(0.21 0.04 90);
+  --destructive: oklch(0.56 0.21 27);
+  --border: oklch(0.9 0.01 160);
+  --input: oklch(0.87 0.012 160);
+  --ring: oklch(0.86 0.17 92);
+  /* Pool-table felt */
+  --felt: oklch(0.44 0.095 158);
+  --felt-dark: oklch(0.35 0.08 158);
+  --win: oklch(0.52 0.14 150);
+  --loss: oklch(0.56 0.2 27);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.15 0.01 160);
+    --foreground: oklch(0.95 0.008 160);
+    --card: oklch(0.195 0.012 160);
+    --card-foreground: oklch(0.95 0.008 160);
+    --popover: oklch(0.2 0.015 160);
+    --popover-foreground: oklch(0.95 0.008 160);
+    --primary: oklch(0.62 0.12 158);
+    --primary-foreground: oklch(0.15 0.02 160);
+    --secondary: oklch(0.25 0.015 160);
+    --secondary-foreground: oklch(0.95 0.008 160);
+    --muted: oklch(0.25 0.015 160);
+    --muted-foreground: oklch(0.7 0.02 160);
+    --border: oklch(0.3 0.02 160);
+    --input: oklch(0.34 0.02 160);
+    --felt: oklch(0.36 0.08 158);
+    --felt-dark: oklch(0.27 0.06 158);
+    --win: oklch(0.74 0.15 150);
+    --loss: oklch(0.72 0.16 27);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-felt: var(--felt);
+  --color-felt-dark: var(--felt-dark);
+  --color-win: var(--win);
+  --color-loss: var(--loss);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Headings use the same face, just heavier and tighter. */
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "cv11", "ss01";
+  }
+  .font-display {
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+  }
+  button {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

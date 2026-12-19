@@ -1,0 +1,103 @@
+import { toast } from "sonner"
+import { supabase } from "./supabase"
+import type { Game, GameResult, Night, Side } from "./types"
+
+type Res<T> = { data: T | null; error: { message: string } | null }
+
+/** Runs a Supabase call and shows a plain error if it fails. */
+async function run<T>(p: PromiseLike<Res<T>>): Promise<{ ok: boolean; data: T | null }> {
+  try {
+    const { data, error } = await p
+    if (error) {
+      toast.error(clean(error.message))
+      return { ok: false, data: null }
+    }
+    return { ok: true, data }
+  } catch {
+    toast.error("Couldn't reach the league. Check your connection and try again.")
+    return { ok: false, data: null }
+  }
+}
+
+function clean(msg: string) {
+  if (/permission denied|row-level security/i.test(msg)) return "That change isn't allowed."
+  if (/duplicate key/i.test(msg)) return "Someone else just did that. The screen will catch up in a second."
+  if (/failed to fetch|network/i.test(msg)) return "Couldn't reach the league. Check your connection and try again."
+  return msg
+}
+
+const sb = () => supabase!
+
+/* ---------- Open to everyone ---------- */
+
+export const saveGame = (id: string, r: GameResult) =>
+  run<Game>(
+    sb()
+      .from("games")
+      .update({ ...r, updated_at: new Date().toISOString() })
+      .eq("id", id)
+      .select()
+      .single(),
+  )
+
+export const setNightStatus = (id: string, status: Night["status"]) =>
+  run<Night>(sb().from("nights").update({ status }).eq("id", id).select().single())
+
+export const setMvp = (night: string, side: Side, player: string | null) =>
+  run<Night>(
+    sb()
+      .from("nights")
+      .update(side === "home" ? { home_mvp: player } : { away_mvp: player })
+      .eq("id", night)
+      .select()
+      .single(),
+  )
+
+export const startNight = (p: { date: string; home: string; away: string; homeLineup: string[]; awayLineup: string[] }) =>
+  run<string>(
+    sb().rpc("start_night", {
+      p_date: p.date,
+      p_home: p.home,
+      p_away: p.away,
+      p_home_lineup: p.homeLineup,
+      p_away_lineup: p.awayLineup,
+    }),
+  )
+
+export const r5Flip = (night: string) => run<Side>(sb().rpc("r5_flip", { p_night: night }))
+export const r5Put = (night: string, player: string) => run<null>(sb().rpc("r5_put", { p_night: night, p_player: player }))
+export const r5Answer = (night: string, player: string) =>
+  run<null>(sb().rpc("r5_answer", { p_night: night, p_player: player }))
+export const setGamePlayer = (game: string, side: Side, player: string) =>
+  run<null>(sb().rpc("set_game_player", { p_game: game, p_side: side, p_player: player }))
+export const r5Cancel = (night: string) => run<null>(sb().rpc("r5_cancel", { p_night: night }))
+
+/* ---------- Need the league PIN ---------- */
+
+export const checkPin = (pin: string) => run<boolean>(sb().rpc("check_pin", { p_pin: pin }))
+export const saveTeam = (pin: string, id: string | null, name: string) =>
+  run<string>(sb().rpc("admin_save_team", { p_pin: pin, p_id: id, p_name: name }))
+export const removeTeam = (pin: string, id: string) => run<null>(sb().rpc("admin_remove_team", { p_pin: pin, p_id: id }))
+export const savePlayer = (pin: string, id: string | null, name: string, team: string | null, handicap: number) =>
+  run<string>(sb().rpc("admin_save_player", { p_pin: pin, p_id: id, p_name: name, p_team: team, p_handicap: handicap }))
+export const setRules = (
+  pin: string,
+  r: { hcpTo: "lower" | "higher"; roundPoints: number; ebBonus: number; nightBonus: number; timeouts: number },
+) =>
+  run<null>(
+    sb().rpc("admin_set_rules", {
+      p_pin: pin,
+      p_hcp_to: r.hcpTo,
+      p_round_points: r.roundPoints,
+      p_eb_bonus: r.ebBonus,
+      p_night_bonus: r.nightBonus,
+      p_timeouts: r.timeouts,
+    }),
+  )
+export const setGameHcp = (pin: string, id: string, home: number, away: number) =>
+  run<null>(sb().rpc("admin_set_game_hcp", { p_pin: pin, p_id: id, p_home: home, p_away: away }))
+export const removePlayer = (pin: string, id: string) =>
+  run<null>(sb().rpc("admin_remove_player", { p_pin: pin, p_id: id }))
+export const setSeason = (pin: string, season: string) =>
+  run<null>(sb().rpc("admin_set_season", { p_pin: pin, p_season: season }))
+export const deleteNight = (pin: string, id: string) => run<null>(sb().rpc("admin_delete_night", { p_pin: pin, p_id: id }))

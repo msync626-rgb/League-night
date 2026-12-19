@@ -1,0 +1,371 @@
+import type { Game, GameResult, League, LeagueData, Night, Player, Side } from "./types"
+
+/** Points for [home, away]. The winner always gets 10 (7 balls + 3 for the 8). The loser keeps the balls they made. */
+export function points(g: Pick<GameResult, "winner" | "loser_balls">): [number, number] {
+  if (!g.winner) return [0, 0]
+  return g.winner === "home" ? [10, g.loser_balls] : [g.loser_balls, 10]
+}
+
+export const other = (s: Side): Side => (s === "home" ? "away" : "home")
+
+export function gamesOf(d: LeagueData, nightId: string): Game[] {
+  return Object.values(d.games)
+    .filter((g) => g.night_id === nightId)
+    .sort((a, b) => a.round - b.round || a.slot - b.slot)
+}
+
+export function totals(games: Game[]): [number, number] {
+  return games.reduce<[number, number]>(
+    (t, g) => {
+      const p = points(g)
+      return [t[0] + p[0], t[1] + p[1]]
+    },
+    [0, 0],
+  )
+}
+
+export function roster(d: LeagueData, teamId: string | null | undefined): Player[] {
+  if (!teamId) return []
+  return Object.values(d.players)
+    .filter((p) => p.team_id === teamId)
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function sortedTeams(d: LeagueData) {
+  return Object.values(d.teams).sort((a, b) => a.name.localeCompare(b.name))
+}
+
+export function sortedNights(d: LeagueData): Night[] {
+  return Object.values(d.nights).sort(
+    (a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at),
+  )
+}
+
+export const teamName = (d: LeagueData, id: string | null | undefined) => (id && d.teams[id]?.name) || "Team"
+export const playerName = (d: LeagueData, id: string | null | undefined) => (id && d.players[id]?.name) || "Player"
+
+export interface RoundResult {
+  round: number
+  games: number
+  scored: number
+  complete: boolean
+  /** Ball points per team [home, away]. */
+  pts: [number, number]
+  /** Team total handicap: the four players' handicaps added up. */
+  hcp: [number, number]
+  /** Handicap difference, added to one team. */
+  bonus: [number, number]
+  /** Extra balls for an 8 on the break, by team. */
+  eb: [number, number]
+  /** Who broke the 8 in, for the sheet's "8 on break (name)" line. */
+  ebBy: { side: Side; player: string }[]
+  /** Ball points plus handicap plus 8-on-the-break bonus. This decides the round. */
+  total: [number, number]
+  winner: Side | "tie" | null
+  /** Standings points earned for this round. */
+  award: [number, number]
+}
+
+const num = (v: unknown) => Number(v) || 0
+
+/**
+ * A round is won by the team with more ball points plus the handicap difference.
+ * Each team's handicap is its players' handicaps added up; the difference goes to the team
+ * the league setting names (lower or higher total). The round is only decided once all 4 games are in.
+ */
+export function roundResult(games: Game[], league: League | null, round: number): RoundResult {
+  const rg = games.filter((g) => g.round === round)
+  const pts = totals(rg)
+  // Round to one decimal so sums like 3.3 + 4.1 don't drift.
+  const r1 = (x: number) => Math.round(x * 10) / 10
+  const hcp: [number, number] = [
+    r1(rg.reduce((t, g) => t + num(g.home_hcp), 0)),
+    r1(rg.reduce((t, g) => t + num(g.away_hcp), 0)),
+  ]
+  const diff = r1(Math.abs(hcp[0] - hcp[1]))
+  const to = league?.hcp_to ?? "lower"
+  const homeGets = to === "lower" ? hcp[0] < hcp[1] : hcp[0] > hcp[1]
+  const bonus: [number, number] = diff === 0 ? [0, 0] : homeGets ? [diff, 0] : [0, diff]
+  const ebBonus = num(league?.eb_bonus ?? 3)
+  const ebBy = rg.filter((g) => g.eb && g.winner).map((g) => ({ side: g.winner as Side, player: g.winner === "home" ? g.home_p : g.away_p }))
+  const eb: [number, number] = [
+    ebBy.filter((x) => x.side === "home").length * ebBonus,
+    ebBy.filter((x) => x.side === "away").length * ebBonus,
+  ]
+  const total: [number, number] = [r1(pts[0] + bonus[0] + eb[0]), r1(pts[1] + bonus[1] + eb[1])]
+  const scored = rg.filter((g) => g.winner).length
+  const complete = rg.length === 4 && scored === 4
+  const winner: RoundResult["winner"] = !complete
+    ? null
+    : total[0] > total[1] ? "home" : total[1] > total[0] ? "away" : "tie"
+  const rp = num(league?.round_points ?? 2)
+  const award: [number, number] =
+    winner === "home" ? [rp, 0] : winner === "away" ? [0, rp] : winner === "tie" ? [rp / 2, rp / 2] : [0, 0]
+  return { round, games: rg.length, scored, complete, pts, hcp, bonus, eb, ebBy, total, winner, award }
+}
+
+export interface NightResult {
+  rounds: RoundResult[]
+  /** Standings points for the night [home, away]: rounds won plus the most-balls bonus. */
+  roundPts: [number, number]
+  /** Total balls [home, away]: every round's ball points + handicap + 8-on-the-break bonus. */
+  balls: [number, number]
+  /** Most-balls bonus [home, away], once all 5 rounds are in. */
+  nightBonus: [number, number]
+  /** Plain ball points from the games [home, away]. */
+  gamePts: [number, number]
+  complete: boolean
+}
+
+export function nightResult(d: LeagueData, nightId: string): NightResult {
+  const gs = gamesOf(d, nightId)
+  const rounds = [1, 2, 3, 4, 5].map((r) => roundResult(gs, d.league, r)).filter((r) => r.games > 0)
+  const r1 = (x: number) => Math.round(x * 10) / 10
+  const balls = rounds.reduce<[number, number]>((t, r) => [r1(t[0] + r.total[0]), r1(t[1] + r.total[1])], [0, 0])
+  const complete = rounds.length === 5 && rounds.every((r) => r.complete)
+  const nb = num(d.league?.night_bonus ?? 3)
+  const nightBonus: [number, number] = !complete
+    ? [0, 0]
+    : balls[0] > balls[1] ? [nb, 0] : balls[1] > balls[0] ? [0, nb] : [nb / 2, nb / 2]
+  const fromRounds = rounds.reduce<[number, number]>((t, r) => [t[0] + r.award[0], t[1] + r.award[1]], [0, 0])
+  return {
+    rounds,
+    roundPts: [fromRounds[0] + nightBonus[0], fromRounds[1] + nightBonus[1]],
+    balls,
+    nightBonus,
+    gamePts: totals(gs),
+    complete,
+  }
+}
+
+export interface SummaryRow {
+  id: string
+  name: string
+  hcp: number
+  sub: boolean
+  /** Points per round 1-5; null if they didn't play that round. */
+  rounds: (number | null)[]
+  /** Marks per round, for the 8-on-break and break-and-run icons. */
+  marks: { eb: boolean; br: boolean; e8: boolean; s8: boolean }[]
+  total: number
+  gaveUp: number
+  /** Picked as MVP by the other team. */
+  mvp: boolean
+}
+
+/** The sheet's player summary for one side of a night. */
+export function nightSummary(d: LeagueData, nightId: string, side: Side): SummaryRow[] {
+  const night = d.nights[nightId]
+  const teamId = side === "home" ? night?.home_id : night?.away_id
+  const m = new Map<string, SummaryRow>()
+  for (const g of gamesOf(d, nightId)) {
+    const pid = side === "home" ? g.home_p : g.away_p
+    let r = m.get(pid)
+    if (!r) {
+      const p = d.players[pid]
+      r = {
+        id: pid,
+        name: playerName(d, pid),
+        hcp: num(side === "home" ? g.home_hcp : g.away_hcp),
+        sub: !!p && p.team_id !== teamId,
+        rounds: [null, null, null, null, null],
+        marks: Array.from({ length: 5 }, () => ({ eb: false, br: false, e8: false, s8: false })),
+        total: 0,
+        gaveUp: 0,
+        mvp: false,
+      }
+      m.set(pid, r)
+    }
+    if (!g.winner) continue
+    const p = points(g)
+    const my = side === "home" ? p[0] : p[1]
+    const op = side === "home" ? p[1] : p[0]
+    const won = g.winner === side
+    r.rounds[g.round - 1] = my
+    r.marks[g.round - 1] = {
+      eb: won && g.eb,
+      br: won && g.br,
+      e8: !won && g.end_type === "early8",
+      s8: !won && g.end_type === "scratch8",
+    }
+    r.total += my
+    r.gaveUp += op
+  }
+  const rows = [...m.values()]
+  const mvp = side === "home" ? night?.home_mvp : night?.away_mvp
+  rows.forEach((r) => (r.mvp = r.id === mvp))
+  return rows
+}
+
+/** Timeouts each team has left tonight [home, away]. */
+export function timeoutsLeft(d: LeagueData, nightId: string): [number, number] {
+  const allowed = num(d.league?.timeouts ?? 10)
+  const gs = gamesOf(d, nightId)
+  return [allowed - gs.filter((g) => g.home_to).length, allowed - gs.filter((g) => g.away_to).length]
+}
+
+export interface TeamRow {
+  id: string
+  name: string
+  /** Standings points from rounds won. */
+  rp: number
+  roundsWon: number
+  /** Total balls (with handicap and bonuses), used as the tiebreaker. */
+  pts: number
+  nights: number
+  w: number
+  l: number
+  t: number
+}
+
+/** Season standings: points from rounds won, then ball points. Win-loss counts finished nights. */
+export function standings(d: LeagueData): TeamRow[] {
+  const season = d.league?.season ?? ""
+  const rows = new Map<string, TeamRow>(
+    Object.values(d.teams).map((t) => [
+      t.id,
+      { id: t.id, name: t.name, rp: 0, roundsWon: 0, pts: 0, nights: 0, w: 0, l: 0, t: 0 },
+    ]),
+  )
+  for (const n of Object.values(d.nights)) {
+    if (season && n.season !== season) continue
+    const r = nightResult(d, n.id)
+    const H = rows.get(n.home_id)
+    const A = rows.get(n.away_id)
+    if (H) {
+      H.rp += r.roundPts[0]
+      H.pts += r.balls[0]
+      H.roundsWon += r.rounds.filter((x) => x.winner === "home").length
+      H.nights++
+    }
+    if (A) {
+      A.rp += r.roundPts[1]
+      A.pts += r.balls[1]
+      A.roundsWon += r.rounds.filter((x) => x.winner === "away").length
+      A.nights++
+    }
+    if (n.status === "final" && H && A) {
+      const [h, a] = r.roundPts
+      if (h > a) { H.w++; A.l++ } else if (a > h) { A.w++; H.l++ } else { H.t++; A.t++ }
+    }
+  }
+  for (const r of rows.values()) r.pts = Math.round(r.pts * 10) / 10
+  return [...rows.values()].sort((x, y) => y.rp - x.rp || y.pts - x.pts || x.name.localeCompare(y.name))
+}
+
+export interface PlayerGame {
+  date: string
+  updated: string
+  round: number
+  my: number
+  op: number
+  opp: string
+  won: boolean
+}
+
+export interface PlayerRow {
+  id: string
+  name: string
+  team: string
+  /** Nights played (weeks). */
+  nights: number
+  gp: number
+  w: number
+  l: number
+  pct: number
+  /** Points for and against. */
+  pts: number
+  pa: number
+  /** Points for as a share of all points in their games. */
+  gmPct: number
+  avg: number
+  /** 10-0 wins. */
+  shut: number
+  br: number
+  eb: number
+  e8: number
+  s8: number
+  /** Nights picked as MVP by the other team. */
+  mvp: number
+  games: PlayerGame[]
+}
+
+/** Player stats. scope "career" counts every game ever; "season" only the current season. */
+export function playerStats(d: LeagueData, scope: "career" | "season"): PlayerRow[] {
+  const season = d.league?.season ?? ""
+  const m = new Map<string, PlayerRow & { nightSet: Set<string> }>()
+  const get = (pid: string) => {
+    let r = m.get(pid)
+    if (!r) {
+      const p = d.players[pid]
+      r = {
+        id: pid,
+        name: playerName(d, pid),
+        team: p?.team_id ? teamName(d, p.team_id) : "No team",
+        nights: 0, gp: 0, w: 0, l: 0, pct: 0, pts: 0, pa: 0, gmPct: 0, avg: 0,
+        shut: 0, br: 0, eb: 0, e8: 0, s8: 0, mvp: 0,
+        games: [],
+        nightSet: new Set(),
+      }
+      m.set(pid, r)
+    }
+    return r
+  }
+  const inScope = (nightId: string) => {
+    const n = d.nights[nightId]
+    return !(scope === "season" && season && n?.season !== season)
+  }
+  for (const g of Object.values(d.games)) {
+    if (!g.winner || !inScope(g.night_id)) continue
+    const n = d.nights[g.night_id]
+    const p = points(g)
+    for (const s of ["home", "away"] as Side[]) {
+      const pid = s === "home" ? g.home_p : g.away_p
+      const r = get(pid)
+      const won = g.winner === s
+      const my = s === "home" ? p[0] : p[1]
+      const op = s === "home" ? p[1] : p[0]
+      r.nightSet.add(g.night_id)
+      r.gp++
+      if (won) r.w++
+      else r.l++
+      r.pts += my
+      r.pa += op
+      if (won && op === 0) r.shut++
+      if (won && g.br) r.br++
+      if (won && g.eb) r.eb++
+      if (!won && g.end_type === "early8") r.e8++
+      if (!won && g.end_type === "scratch8") r.s8++
+      r.games.push({ date: n?.date ?? "", updated: g.updated_at, round: g.round, my, op, opp: s === "home" ? g.away_p : g.home_p, won })
+    }
+  }
+  // MVP: picked each night by the other team.
+  for (const n of Object.values(d.nights)) {
+    if (!inScope(n.id)) continue
+    if (n.home_mvp && d.players[n.home_mvp]) get(n.home_mvp).mvp++
+    if (n.away_mvp && d.players[n.away_mvp]) get(n.away_mvp).mvp++
+  }
+  for (const p of Object.values(d.players)) if (p.team_id) get(p.id)
+  for (const r of m.values()) {
+    r.nights = r.nightSet.size
+    r.pct = r.gp ? r.w / r.gp : 0
+    r.avg = r.gp ? r.pts / r.gp : 0
+    r.gmPct = r.pts + r.pa ? r.pts / (r.pts + r.pa) : 0
+    r.games.sort((a, b) => b.date.localeCompare(a.date) || b.updated.localeCompare(a.updated))
+  }
+  return [...m.values()].map(({ nightSet: _ns, ...r }) => r)
+}
+
+export function today(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+}
+
+export function fmtDate(s: string): string {
+  if (!s) return ""
+  const [y, m, d] = s.split("-").map(Number)
+  const t = new Date(y, (m || 1) - 1, d || 1)
+  return Number.isNaN(t.getTime())
+    ? s
+    : t.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
+}

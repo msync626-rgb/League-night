@@ -1,0 +1,103 @@
+import { useCallback, useEffect, useState } from "react"
+import { supabase } from "@/lib/supabase"
+import type { LeagueData } from "@/lib/types"
+
+type Table = "teams" | "players" | "nights" | "games"
+type Row = { id: string } & Record<string, unknown>
+export type Status = "connecting" | "live" | "offline"
+
+const EMPTY: LeagueData = { league: null, teams: {}, players: {}, nights: {}, games: {} }
+
+/** Reads every row of a table, 1000 at a time (Supabase's page limit). */
+async function fetchAllRows(table: Table): Promise<Row[]> {
+  const out: Row[] = []
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await supabase!.from(table).select("*").range(from, from + 999)
+    if (error) throw error
+    out.push(...((data ?? []) as Row[]))
+    if (!data || data.length < 1000) return out
+  }
+}
+
+const byId = <T,>(rows: Row[]) => Object.fromEntries(rows.map((r) => [r.id, r])) as Record<string, T>
+
+/** Loads the whole league and keeps it live: every change anyone makes shows up here within a second or so. */
+export function useLeague() {
+  const [data, setData] = useState<LeagueData>(EMPTY)
+  const [loaded, setLoaded] = useState(false)
+  const [status, setStatus] = useState<Status>("connecting")
+
+  const fetchAll = useCallback(async () => {
+    try {
+      const [teams, players, nights, games, league] = await Promise.all([
+        fetchAllRows("teams"),
+        fetchAllRows("players"),
+        fetchAllRows("nights"),
+        fetchAllRows("games"),
+        supabase!.from("league").select("*").eq("id", 1).maybeSingle(),
+      ])
+      if (league.error) throw league.error
+      setData({
+        league: (league.data as LeagueData["league"]) ?? { id: 1, season: "", hcp_to: "lower", round_points: 2, eb_bonus: 3, night_bonus: 3, timeouts: 10 },
+        teams: byId(teams),
+        players: byId(players),
+        nights: byId(nights),
+        games: byId(games),
+      })
+      setLoaded(true)
+      setStatus("live")
+    } catch {
+      setStatus("offline")
+    }
+  }, [])
+
+  /** Put a row into local state right away (used after a save, so the screen updates instantly). */
+  const put = useCallback((table: Table, row: Row) => {
+    setData((d) => ({ ...d, [table]: { ...d[table], [row.id]: row } }))
+  }, [])
+
+  useEffect(() => {
+    const sb = supabase!
+    const channel = sb.channel("league-live")
+    for (const table of ["teams", "players", "nights", "games"] as Table[]) {
+      channel.on("postgres_changes", { event: "*", schema: "public", table }, (payload) => {
+        if (payload.eventType === "DELETE") {
+          const id = (payload.old as Row).id
+          setData((d) => {
+            const next = { ...d[table] }
+            delete next[id]
+            return { ...d, [table]: next }
+          })
+        } else {
+          const row = payload.new as Row
+          setData((d) => ({ ...d, [table]: { ...d[table], [row.id]: row } }))
+        }
+      })
+    }
+    channel.on("postgres_changes", { event: "*", schema: "public", table: "league" }, (payload) => {
+      if (payload.eventType !== "DELETE") setData((d) => ({ ...d, league: payload.new as LeagueData["league"] }))
+    })
+    channel.subscribe((s) => {
+      // Load (or reload) everything whenever the live connection comes up, so nothing is missed.
+      if (s === "SUBSCRIBED") fetchAll()
+      else if (s === "CHANNEL_ERROR" || s === "TIMED_OUT" || s === "CLOSED") setStatus("offline")
+    })
+
+    // Phones sleep between games: catch up when the page comes back.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") fetchAll()
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    const timer = setTimeout(() => setStatus((s) => (s === "connecting" ? "offline" : s)), 10000)
+
+    return () => {
+      clearTimeout(timer)
+      document.removeEventListener("visibilitychange", onVisible)
+      sb.removeChannel(channel)
+    }
+  }, [fetchAll])
+
+  return { data, loaded, status, put, refresh: fetchAll }
+}
+
+export type LeagueApi = ReturnType<typeof useLeague>

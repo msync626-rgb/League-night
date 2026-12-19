@@ -1,0 +1,197 @@
+import { useMemo, useState } from "react"
+import { Input } from "@/components/ui/input"
+import { Button } from "@/components/ui/button"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import type { LeagueData } from "@/lib/types"
+import { fmtDate, playerName, playerStats, type PlayerRow } from "@/lib/scoring"
+import { cn } from "@/lib/utils"
+
+type Key = "name" | "team" | "hcp" | "nights" | "gp" | "w" | "l" | "pct" | "pts" | "pa" | "gmPct" | "shut" | "br" | "eb" | "mvp" | "e8" | "s8"
+const COLS: [Key, string][] = [
+  ["name", "Player"],
+  ["team", "Team"],
+  ["hcp", "Hcp"],
+  ["nights", "Wks"],
+  ["gp", "Played"],
+  ["w", "W"],
+  ["l", "L"],
+  ["pct", "W%"],
+  ["pts", "Pts for"],
+  ["pa", "Pts agn"],
+  ["gmPct", "Gm Pt %"],
+  ["shut", "10/0"],
+  ["br", "B&R"],
+  ["eb", "8OB"],
+  ["mvp", "MVP"],
+  ["e8", "e8"],
+  ["s8", "s8"],
+]
+
+export function Players({ data }: { data: LeagueData }) {
+  const [scope, setScope] = useState<"career" | "season">("career")
+  const [q, setQ] = useState("")
+  const [sort, setSort] = useState<{ k: Key; dir: 1 | -1 }>({ k: "pts", dir: -1 })
+  const [open, setOpen] = useState<string | null>(null)
+
+  const all = useMemo(() => playerStats(data, scope), [data, scope])
+  const hcp = (r: PlayerRow) => Number(data.players[r.id]?.handicap ?? 0)
+  const rows = useMemo(() => {
+    const term = q.trim().toLowerCase()
+    const list = term ? all.filter((r) => r.name.toLowerCase().includes(term) || r.team.toLowerCase().includes(term)) : all
+    const val = (r: PlayerRow) => (sort.k === "hcp" ? hcp(r) : r[sort.k])
+    return [...list].sort((a, b) => {
+      const x = val(a)
+      const y = val(b)
+      const c = typeof x === "string" ? x.localeCompare(String(y)) : (x as number) - (y as number)
+      return c * sort.dir || a.name.localeCompare(b.name)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, q, sort])
+
+  const lead = all.filter((r) => r.gp).sort((a, b) => b.pts - a.pts)[0]
+  const detail = open ? all.find((r) => r.id === open) : undefined
+
+  return (
+    <main className="mx-auto max-w-5xl px-4 py-6">
+      <h2 className="font-display text-3xl sm:text-4xl">{lead ? `${lead.name} leads with ${lead.pts} points` : "Players"}</h2>
+      <div className="my-4 flex flex-wrap gap-2">
+        <div className="flex gap-1.5">
+          {(["career", "season"] as const).map((s) => (
+            <Button key={s} variant={scope === s ? "default" : "outline"} onClick={() => setScope(s)}>
+              {s === "career" ? "Career" : "This season"}
+            </Button>
+          ))}
+        </div>
+        <Input
+          type="search"
+          placeholder="Search players or teams"
+          aria-label="Search players or teams"
+          className="min-w-0 flex-1 basis-56"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+      </div>
+
+      <div className="bg-card rounded-2xl border shadow-xs">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {COLS.map(([k, label], i) => (
+              <TableHead key={k} className={i > 1 ? "text-right" : ""}>
+                <button
+                  className={cn("min-h-10 px-1 font-semibold", sort.k === k && "text-foreground")}
+                  onClick={() =>
+                    setSort((s) => (s.k === k ? { k, dir: (s.dir * -1) as 1 | -1 } : { k, dir: k === "name" || k === "team" ? 1 : -1 }))
+                  }
+                >
+                  {label}
+                  {sort.k === k ? (sort.dir < 0 ? " ↓" : " ↑") : ""}
+                </button>
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={COLS.length} className="text-muted-foreground">
+                No players yet. Add them in Setup.
+              </TableCell>
+            </TableRow>
+          ) : (
+            rows.map((r) => (
+              <TableRow key={r.id}>
+                <TableCell>
+                  <button
+                    className="min-h-10 font-semibold underline decoration-border underline-offset-4"
+                    onClick={() => setOpen(r.id)}
+                  >
+                    {r.name}
+                  </button>
+                </TableCell>
+                <TableCell>{r.team}</TableCell>
+                <TableCell className="text-right">{hcp(r).toFixed(1)}</TableCell>
+                <TableCell className="text-right">{r.nights}</TableCell>
+                <TableCell className="text-right">{r.gp}</TableCell>
+                <TableCell className="text-win text-right">{r.w}</TableCell>
+                <TableCell className="text-loss text-right">{r.l}</TableCell>
+                <TableCell className="text-right font-semibold">{r.gp ? `${(r.pct * 100).toFixed(1)}%` : "–"}</TableCell>
+                <TableCell className="text-right">{r.pts}</TableCell>
+                <TableCell className="text-right">{r.pa}</TableCell>
+                <TableCell className="text-right">{r.gp ? `${(r.gmPct * 100).toFixed(1)}%` : "–"}</TableCell>
+                <TableCell className="text-right">{r.shut}</TableCell>
+                <TableCell className="text-right">{r.br}</TableCell>
+                <TableCell className="text-right">{r.eb}</TableCell>
+                <TableCell className="text-right">{r.mvp}</TableCell>
+                <TableCell className="text-right">{r.e8}</TableCell>
+                <TableCell className="text-right">{r.s8}</TableCell>
+              </TableRow>
+            ))
+          )}
+        </TableBody>
+      </Table>
+      </div>
+      <p className="text-muted-foreground mt-3 text-sm">
+        Tap a column to sort, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
+        points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, 8OB is 8 on the
+        break, MVP is nights picked as MVP by the other team. e8 and s8 are losses from sinking the 8 early or scratching on it.
+      </p>
+
+      <Dialog open={!!detail} onOpenChange={(o) => !o && setOpen(null)}>
+        {detail && (
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{detail.name}</DialogTitle>
+              <DialogDescription>
+                {detail.team} · handicap {hcp(detail).toFixed(1)} · {scope === "season" ? "This season" : "Career"}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
+              {(
+                [
+                  ["Win %", detail.gp ? `${(detail.pct * 100).toFixed(1)}%` : "–"],
+                  ["Avg points", detail.gp ? detail.avg.toFixed(1) : "–"],
+                  ["Games", detail.gp],
+                  ["Record", `${detail.w}–${detail.l}`],
+                  ["Points for", detail.pts],
+                  ["Points against", detail.pa],
+                  ["Game point %", detail.gp ? `${(detail.gmPct * 100).toFixed(1)}%` : "–"],
+                  ["10–0 wins", detail.shut],
+                  ["MVP nights", detail.mvp],
+                  ["Break & runs", detail.br],
+                  ["8 on the break", detail.eb],
+                  ["Sank 8 early", detail.e8],
+                  ["Scratched on 8", detail.s8],
+                ] as [string, string | number][]
+              ).map(([label, v]) => (
+                <div key={label} className="bg-card grid gap-0.5 rounded-lg border p-3">
+                  <span className="num text-2xl font-bold">{v}</span>
+                  <small className="text-muted-foreground">{label}</small>
+                </div>
+              ))}
+            </div>
+            <h3 className="text-lg font-semibold">Recent games</h3>
+            <ul className="grid">
+              {detail.games.length === 0 && <li className="text-muted-foreground">No games yet.</li>}
+              {detail.games.slice(0, 10).map((g, i) => (
+                <li key={i} className="flex gap-3 border-b py-2">
+                  <span className={cn("w-5 font-bold", g.won ? "text-win" : "text-loss")}>{g.won ? "W" : "L"}</span>
+                  <span>
+                    <b>
+                      {g.my}–{g.op}
+                    </b>{" "}
+                    vs {playerName(data, g.opp)}{" "}
+                    <span className="text-muted-foreground">
+                      · {fmtDate(g.date)}, round {g.round}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </DialogContent>
+        )}
+      </Dialog>
+    </main>
+  )
+}
