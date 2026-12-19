@@ -14,6 +14,7 @@ import {
   sortedNights,
   teamName,
   timeoutsLeft,
+  tos,
   type RoundResult,
 } from "@/lib/scoring"
 import { setMvp, setNightStatus } from "@/lib/api"
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils"
 import { GameDialog } from "./GameDialog"
 import { RoundFive } from "./RoundFive"
 import { SubDialog } from "./SubDialog"
+import { TimeoutClock } from "./TimeoutClock"
 
 export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
@@ -182,6 +184,8 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
         </Button>
       </div>
 
+      <TimeoutClock d={d} night={night} />
+
       <SubDialog d={d} night={night} round={subRound} onClose={() => setSubRound(null)} />
 
       <GameDialog
@@ -315,14 +319,19 @@ function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night
     if (!won && g.end_type === "scratch8") tags.push("s8")
     return tags.length ? <span className="block text-[9px] leading-none font-bold tracking-wide opacity-80">{tags.join(" ")}</span> : null
   }
-  const name = (pid: string, hcp: number, side: Side, to: boolean) => (
+  const name = (pid: string, hcp: number, side: Side, to: number) => (
     <span className={cn("flex min-w-0 items-center gap-1", side === "away" && "justify-start")}>
       <span className="truncate">
         {sub(pid, side) && <span className="text-muted-foreground text-xs">Sub · </span>}
         {playerName(d, pid)}
         <span className="text-muted-foreground"> ({Number(hcp).toFixed(1)})</span>
       </span>
-      {to && <Timer className="text-loss size-3.5 shrink-0" aria-label="Timeout used" />}
+      {to > 0 && (
+        <span className="text-loss flex shrink-0 items-center text-[11px] font-semibold" aria-label={`${to} timeout${to === 1 ? "" : "s"} used`}>
+          <Timer className="size-3.5" />
+          {to > 1 ? to : ""}
+        </span>
+      )}
     </span>
   )
   return (
@@ -330,7 +339,7 @@ function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night
       onClick={onOpen}
       className="hover:bg-muted/60 focus-visible:bg-muted grid min-h-12 w-full grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 text-left text-sm outline-none"
     >
-      <span className="flex justify-end text-right">{name(g.home_p, g.home_hcp, "home", g.home_to)}</span>
+      <span className="flex justify-end text-right">{name(g.home_p, g.home_hcp, "home", tos(g, "home"))}</span>
       <span className={cn("num text-center text-base font-semibold", cls("home"))}>
         {g.winner ? h : "–"}
         {mark("home")}
@@ -339,7 +348,7 @@ function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night
         {g.winner ? a : "–"}
         {mark("away")}
       </span>
-      {name(g.away_p, g.away_hcp, "away", g.away_to)}
+      {name(g.away_p, g.away_hcp, "away", tos(g, "away"))}
     </button>
   )
 }

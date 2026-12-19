@@ -53,6 +53,10 @@ export interface Night {
   /** Each team's MVP, picked by the other team. */
   home_mvp: string | null
   away_mvp: string | null
+  /** The timeout running right now, shared by every phone. */
+  to_started_at?: string | null
+  to_side?: Side | null
+  to_player?: string | null
   created_at: string
 }
 
@@ -72,10 +76,13 @@ export interface Game {
   eb: boolean
   home_to: boolean
   away_to: boolean
+  /** Timeouts each player called in this game. */
+  home_tos?: number
+  away_tos?: number
   updated_at: string
 }
 
-export type GameResult = Pick<Game, "winner" | "loser_balls" | "end_type" | "br" | "eb" | "home_to" | "away_to">
+export type GameResult = Pick<Game, "winner" | "loser_balls" | "end_type" | "br" | "eb">
 
 /** Totals carried in from before the app (for example, the league's stats sheet). */
 export interface PlayerHistory {

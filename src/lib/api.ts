@@ -70,6 +70,9 @@ export const r5Answer = (night: string, player: string) =>
   run<null>(sb().rpc("r5_answer", { p_night: night, p_player: player }))
 export const setGamePlayer = (game: string, side: Side, player: string) =>
   run<null>(sb().rpc("set_game_player", { p_game: game, p_side: side, p_player: player }))
+export const callTimeout = (game: string, side: Side, delta: 1 | -1) =>
+  run<Game>(sb().rpc("call_timeout", { p_game: game, p_side: side, p_delta: delta }).single())
+export const endTimeout = (night: string) => run<null>(sb().rpc("end_timeout", { p_night: night }))
 export const r5Cancel = (night: string) => run<null>(sb().rpc("r5_cancel", { p_night: night }))
 
 /* ---------- Need the league PIN ---------- */

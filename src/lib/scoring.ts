@@ -197,11 +197,18 @@ export function nightSummary(d: LeagueData, nightId: string, side: Side): Summar
   return rows
 }
 
+/** Timeouts a player called in one game. Falls back to the old one-per-game mark. */
+export const tos = (g: Game, side: Side) => {
+  const n = side === "home" ? g.home_tos : g.away_tos
+  return n ?? ((side === "home" ? g.home_to : g.away_to) ? 1 : 0)
+}
+
 /** Timeouts each team has left tonight [home, away]. */
 export function timeoutsLeft(d: LeagueData, nightId: string): [number, number] {
   const allowed = num(d.league?.timeouts ?? 10)
   const gs = gamesOf(d, nightId)
-  return [allowed - gs.filter((g) => g.home_to).length, allowed - gs.filter((g) => g.away_to).length]
+  const used = (s: Side) => gs.reduce((t, g) => t + tos(g, s), 0)
+  return [allowed - used("home"), allowed - used("away")]
 }
 
 export interface TeamRow {

@@ -3,21 +3,19 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { EndType, Game, GameResult, LeagueData, Side } from "@/lib/types"
-import { playerName, points, teamName } from "@/lib/scoring"
-import { Timer } from "lucide-react"
-import { saveGame, setGamePlayer } from "@/lib/api"
+import { playerName, points, teamName, timeoutsLeft, tos } from "@/lib/scoring"
+import { Minus, Timer } from "lucide-react"
+import { callTimeout, saveGame, setGamePlayer } from "@/lib/api"
 import { NativeSelect } from "@/components/ui/native-select"
 import { cn } from "@/lib/utils"
 
-const blank: GameResult = { winner: null, loser_balls: 0, end_type: "normal", br: false, eb: false, home_to: false, away_to: false }
+const blank: GameResult = { winner: null, loser_balls: 0, end_type: "normal", br: false, eb: false }
 const pick = (g: Game): GameResult => ({
   winner: g.winner,
   loser_balls: g.loser_balls,
   end_type: g.end_type,
   br: g.br,
   eb: g.eb,
-  home_to: g.home_to,
-  away_to: g.away_to,
 })
 
 const choice = "border bg-card hover:bg-muted data-[on=true]:border-primary data-[on=true]:bg-primary data-[on=true]:text-primary-foreground"
@@ -50,6 +48,7 @@ export function GameDialog({
   const an = playerName(d, game.away_p)
   const loser = draft.winner === "home" ? an : draft.winner === "away" ? hn : "the loser"
   const p = points(draft)
+  const toLeft = timeoutsLeft(d, game.night_id)
   const set = (patch: Partial<GameResult>) => setDraft((x) => ({ ...x, ...patch }))
 
   async function save(next: GameResult, msg: string) {
@@ -79,6 +78,55 @@ export function GameDialog({
           </DialogTitle>
           <DialogDescription>The winner gets 10. Tap how many balls the loser made.</DialogDescription>
         </DialogHeader>
+
+        <section className="bg-muted/60 grid gap-2 rounded-xl border p-3">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <Timer className="size-4" /> Timeouts
+            <span className="text-muted-foreground text-sm font-normal">· 2 minutes each, saved right away</span>
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {(["home", "away"] as Side[]).map((s) => {
+              const n = tos(game, s)
+              const left = s === "home" ? toLeft[0] : toLeft[1]
+              const who = s === "home" ? hn : an
+              return (
+                <div key={s} className="flex items-stretch gap-1.5">
+                  <Button
+                    className="h-auto min-h-12 flex-1 flex-col gap-0 py-1.5"
+                    disabled={left <= 0}
+                    onClick={async () => {
+                      const r = await callTimeout(game.id, s, 1)
+                      if (r.ok && r.data) {
+                        onSaved(r.data)
+                        // Close so the big clock can take over the screen.
+                        onClose()
+                      }
+                    }}
+                  >
+                    <span className="max-w-full truncate">Timeout: {who}</span>
+                    <span className="text-xs font-normal opacity-80">
+                      {left} left for {teamName(d, s === "home" ? night?.home_id : night?.away_id)}
+                      {n > 0 ? ` · ${n} this game` : ""}
+                    </span>
+                  </Button>
+                  {n > 0 && (
+                    <Button
+                      variant="outline"
+                      className="h-auto w-11 px-0"
+                      aria-label={`Take back a timeout for ${who}`}
+                      onClick={async () => {
+                        const r = await callTimeout(game.id, s, -1)
+                        if (r.ok && r.data) onSaved(r.data)
+                      }}
+                    >
+                      <Minus />
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
 
         <section className="grid gap-2">
           <p className="font-semibold">Who won?</p>
@@ -157,27 +205,6 @@ export function GameDialog({
           </div>
         </section>
 
-        <section className="grid gap-2">
-          <p className="font-semibold">Timeouts</p>
-          <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                ["home_to", hn],
-                ["away_to", an],
-              ] as const
-            ).map(([k, who]) => (
-              <button
-                key={k}
-                data-on={draft[k]}
-                aria-pressed={draft[k]}
-                onClick={() => set({ [k]: !draft[k] })}
-                className={cn("flex min-h-11 flex-auto items-center justify-center gap-2 rounded-lg px-3 font-medium", choice)}
-              >
-                <Timer className="size-4" /> {who} took one
-              </button>
-            ))}
-          </div>
-        </section>
 
         {!game.winner && (
           <details className="rounded-lg border px-3 py-2">
