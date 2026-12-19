@@ -16,6 +16,7 @@ This matches the IBL score sheet.
 - **Subs:** open an unscored game and use "Put in a sub" to swap in any player. The sub's handicap is used. In round 5 you can put up a sub from the list.
 - **Timeouts:** 10 per team per night. Mark them when you score a game, and the sheet shows how many each team has left.
 - **Player stats** are kept career-long, with a switch for this season only. They include weeks played, W, L, W%, points for and against, game point %, 10/0 wins, break and runs, 8 on the break and MVP nights.
+- **Schedule:** in Setup, pick the first league night and tap Make the schedule. Every team plays every other team twice, once at each home bar. With 13 teams that's 26 weeks with 2 byes each. Add each team's home bar under Edit team. The Schedule tab shows each week, the score once a night is played, and a Start night button on the day.
 - **MVP:** at the end of the night, each team picks the other team's MVP under Player summary.
 
 You can change the bonus amounts, timeouts and which team gets the handicap in Setup.

@@ -94,6 +94,10 @@ export const setRules = (
       p_timeouts: r.timeouts,
     }),
   )
+export const saveSchedule = (pin: string, season: string, rows: { week: number; date: string; home_id: string; away_id: string | null }[]) =>
+  run<number>(sb().rpc("admin_save_schedule", { p_pin: pin, p_season: season, p_rows: rows }))
+export const setTeamBar = (pin: string, id: string, bar: string) =>
+  run<null>(sb().rpc("admin_set_team_bar", { p_pin: pin, p_id: id, p_bar: bar }))
 export const setMinPct = (pin: string, pct: number) =>
   run<null>(sb().rpc("admin_set_min_pct", { p_pin: pin, p_min_pct: pct }))
 export const setGameHcp = (pin: string, id: string, home: number, away: number) =>

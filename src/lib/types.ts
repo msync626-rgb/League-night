@@ -16,7 +16,19 @@ export interface League {
 export interface Team {
   id: string
   name: string
+  /** The team's home bar, where it hosts. */
+  bar: string
   created_at: string
+}
+
+/** One line of the season schedule: home hosts away at the home team's bar. No away team = a bye. */
+export interface ScheduleRow {
+  id: string
+  season: string
+  week: number
+  date: string
+  home_id: string
+  away_id: string | null
 }
 
 export interface Player {
@@ -112,4 +124,5 @@ export interface LeagueData {
   players: Record<string, Player>
   nights: Record<string, Night>
   games: Record<string, Game>
+  schedule: Record<string, ScheduleRow>
 }

@@ -8,6 +8,7 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { LeagueApi } from "@/hooks/useLeague"
 import type { LeagueData, Player, Team } from "@/lib/types"
+import { makeSchedule } from "@/lib/schedule"
 import { fmtDate, roster, sortedNights, sortedTeams, teamName, today } from "@/lib/scoring"
 import * as api from "@/lib/api"
 
@@ -20,17 +21,20 @@ const readPin = () => {
   }
 }
 
-export function Setup({ league, onStarted }: { league: LeagueApi; onStarted: () => void }) {
+type Prefill = { home: string; away: string; date: string } | null
+
+export function Setup({ league, onStarted, prefill }: { league: LeagueApi; onStarted: () => void; prefill?: Prefill }) {
   const [pin, setPin] = useState(readPin)
   const d = league.data
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
       <h2 className="font-display text-3xl sm:text-4xl">Setup</h2>
-      <StartNight d={d} onStarted={onStarted} refresh={league.refresh} />
+      <StartNight d={d} onStarted={onStarted} refresh={league.refresh} prefill={prefill ?? null} />
       {pin ? (
         <>
           <TeamsAndPlayers d={d} pin={pin} />
           <Rules d={d} pin={pin} />
+          <ScheduleMaker d={d} pin={pin} />
           <Nights d={d} pin={pin} />
           <div>
             <Button
@@ -57,11 +61,29 @@ export function Setup({ league, onStarted }: { league: LeagueApi; onStarted: () 
 
 /* ---------- Start a night (anyone) ---------- */
 
-function StartNight({ d, onStarted, refresh }: { d: LeagueData; onStarted: () => void; refresh: () => void }) {
+function StartNight({
+  d,
+  onStarted,
+  refresh,
+  prefill,
+}: {
+  d: LeagueData
+  onStarted: () => void
+  refresh: () => void
+  prefill: Prefill
+}) {
   const teams = sortedTeams(d)
-  const [date, setDate] = useState(today)
-  const [home, setHome] = useState("")
-  const [away, setAway] = useState("")
+  const [date, setDate] = useState(() => prefill?.date ?? today())
+  const [home, setHome] = useState(prefill?.home ?? "")
+  const [away, setAway] = useState(prefill?.away ?? "")
+
+  // Coming from the schedule's "Start night": fill in that match.
+  useEffect(() => {
+    if (!prefill) return
+    setHome(prefill.home)
+    setAway(prefill.away)
+    setDate(prefill.date)
+  }, [prefill])
   const [hl, setHl] = useState<string[]>(["", "", "", ""])
   const [al, setAl] = useState<string[]>(["", "", "", ""])
   const [err, setErr] = useState("")
@@ -375,12 +397,15 @@ function EditDialog({
   const [name, setName] = useState("")
   const [team, setTeam] = useState("")
   const [hcp, setHcp] = useState("")
+  const [bar, setBar] = useState("")
   const key = edit ? (edit.kind === "team" ? edit.t.id : edit.p.id) : ""
 
   useEffect(() => {
     if (!edit) return
-    if (edit.kind === "team") setName(edit.t.name)
-    else {
+    if (edit.kind === "team") {
+      setName(edit.t.name)
+      setBar(edit.t.bar ?? "")
+    } else {
       setName(edit.p.name)
       setTeam(edit.p.team_id ?? "")
       setHcp(Number(edit.p.handicap).toFixed(1))
@@ -394,7 +419,8 @@ function EditDialog({
     if (!name.trim() || !edit) return
     if (edit.kind === "team") {
       const r = await api.saveTeam(pin, edit.t.id, name)
-      if (r.ok) onClose()
+      const b = r.ok && bar.trim() !== (edit.t.bar ?? "") ? await api.setTeamBar(pin, edit.t.id, bar) : { ok: true }
+      if (r.ok && b.ok) onClose()
     } else {
       if (!validHcp(hcp)) return void toast.error("Handicaps go from 3.0 to 8.0, one decimal.")
       const r = await api.savePlayer(pin, edit.p.id, name, team || null, Number(hcp))
@@ -429,6 +455,12 @@ function EditDialog({
           <Label htmlFor="e-name">Name</Label>
           <Input id="e-name" value={name} onChange={(e) => setName(e.target.value)} />
         </div>
+        {edit.kind === "team" && (
+          <div className="grid gap-1.5">
+            <Label htmlFor="e-bar">Home bar</Label>
+            <Input id="e-bar" placeholder="Where this team hosts" value={bar} onChange={(e) => setBar(e.target.value)} />
+          </div>
+        )}
         {edit.kind === "player" && (
           <>
             <div className="grid gap-1.5">
@@ -563,6 +595,75 @@ function Rules({ d, pin }: { d: LeagueData; pin: string }) {
           </div>
         </form>
       </CardContent>
+    </Card>
+  )
+}
+
+/* ---------- Season schedule (PIN) ---------- */
+
+function ScheduleMaker({ d, pin }: { d: LeagueData; pin: string }) {
+  const season = d.league?.season ?? ""
+  const teams = sortedTeams(d)
+  const existing = Object.values(d.schedule).filter((r) => r.season === season)
+  const [start, setStart] = useState(today)
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const weeks = teams.length < 2 ? 0 : 2 * (teams.length % 2 ? teams.length : teams.length - 1)
+  const byes = teams.length % 2 ? 2 : 0
+
+  async function make() {
+    setConfirm(false)
+    setBusy(true)
+    const rows = makeSchedule(teams.map((t) => t.id), start)
+    const r = await api.saveSchedule(pin, season, rows)
+    setBusy(false)
+    if (r.ok) toast.success(`Schedule made: ${weeks} weeks`)
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Season schedule</CardTitle>
+        <CardDescription>
+          Every team plays every other team twice, once at each team's home bar.{" "}
+          {teams.length >= 2 &&
+            `With ${teams.length} teams that's ${weeks} weeks, one week apart${byes ? `, and each team gets ${byes} bye weeks` : ""}.`}{" "}
+          Set each team's home bar under Edit team.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="s-start">First league night</Label>
+            <Input id="s-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+          </div>
+          <Button disabled={busy || teams.length < 2 || !start} onClick={() => (existing.length ? setConfirm(true) : make())}>
+            {busy ? "Making…" : existing.length ? "Make a new schedule" : "Make the schedule"}
+          </Button>
+        </div>
+        {existing.length > 0 && (
+          <p className="text-muted-foreground mt-2 text-sm">
+            {season || "This season"} already has a schedule. Making a new one replaces it.
+          </p>
+        )}
+      </CardContent>
+      <Dialog open={confirm} onOpenChange={setConfirm}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Replace the schedule?</DialogTitle>
+            <DialogDescription>
+              The current {season ? `${season} ` : ""}schedule is deleted and a new {weeks}-week one starts {fmtDate(start)}. Nights
+              already played stay as they are.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirm(false)}>
+              Keep the current one
+            </Button>
+            <Button onClick={make}>Replace it</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Card>
   )
 }

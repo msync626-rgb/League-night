@@ -28,6 +28,8 @@ insert into public.league (id, season) values (1, '') on conflict (id) do nothin
 create table if not exists public.teams (
   id uuid primary key default gen_random_uuid(),
   name text not null,
+  -- The team's home bar, where it hosts.
+  bar text not null default '',
   created_at timestamptz not null default now()
 );
 
@@ -117,6 +119,18 @@ create table if not exists public.team_history (
   primary key (team_id, season)
 );
 
+-- The season schedule. Home hosts away at the home team's bar; no away team means a bye.
+create table if not exists public.schedule (
+  id uuid primary key default gen_random_uuid(),
+  season text not null default '',
+  week int not null,
+  date date not null,
+  home_id uuid not null references public.teams(id) on delete cascade,
+  away_id uuid references public.teams(id) on delete cascade,
+  created_at timestamptz not null default now()
+);
+create index if not exists schedule_season_idx on public.schedule (season, week);
+
 -- Holds the admin PIN. Row level security is on with no policies, so the app can never read it.
 create table if not exists public.admin_secret (
   id int primary key default 1 check (id = 1),
@@ -133,6 +147,7 @@ alter table public.games enable row level security;
 alter table public.admin_secret enable row level security;
 alter table public.player_history enable row level security;
 alter table public.team_history enable row level security;
+alter table public.schedule enable row level security;
 
 -- Everyone can read the league data.
 drop policy if exists "read league" on public.league;
@@ -149,6 +164,8 @@ drop policy if exists "read history" on public.player_history;
 create policy "read history" on public.player_history for select to anon, authenticated using (true);
 drop policy if exists "read team history" on public.team_history;
 create policy "read team history" on public.team_history for select to anon, authenticated using (true);
+drop policy if exists "read schedule" on public.schedule;
+create policy "read schedule" on public.schedule for select to anon, authenticated using (true);
 
 -- Anyone can enter or fix a game's score, pick MVPs, and finish or reopen a night. Nothing else directly.
 drop policy if exists "score games" on public.games;
@@ -160,7 +177,7 @@ revoke insert, update, delete on public.games from anon, authenticated;
 grant update (winner, loser_balls, end_type, br, eb, home_to, away_to, updated_at) on public.games to anon, authenticated;
 revoke insert, update, delete on public.nights from anon, authenticated;
 grant update (status, home_mvp, away_mvp) on public.nights to anon, authenticated;
-revoke insert, update, delete on public.teams, public.players, public.league, public.player_history, public.team_history from anon, authenticated;
+revoke insert, update, delete on public.teams, public.players, public.league, public.player_history, public.team_history, public.schedule from anon, authenticated;
 revoke all on public.admin_secret from anon, authenticated;
 
 -- ---------- Starting nights and round 5 (open to everyone) ----------
@@ -385,6 +402,27 @@ begin
   update league set min_pct = coalesce(p_min_pct, 45) where id = 1;
 end $$;
 
+-- Replace a season's schedule with the rows the app built.
+create or replace function public.admin_save_schedule(p_pin text, p_season text, p_rows jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_count int;
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  delete from schedule where season = coalesce(p_season, '');
+  insert into schedule (season, week, date, home_id, away_id)
+  select coalesce(p_season, ''), (r->>'week')::int, (r->>'date')::date, (r->>'home_id')::uuid, nullif(r->>'away_id', '')::uuid
+  from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) r;
+  get diagnostics v_count = row_count;
+  return v_count;
+end $$;
+
+create or replace function public.admin_set_team_bar(p_pin text, p_id uuid, p_bar text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
+  update teams set bar = coalesce(trim(p_bar), '') where id = p_id;
+end $$;
+
 create or replace function public.admin_delete_night(p_pin text, p_id uuid) returns void
 language plpgsql security definer set search_path = public as $$
 begin
@@ -395,7 +433,7 @@ end $$;
 -- ---------- Access for the app (reading, and calling the functions above) ----------
 
 grant usage on schema public to anon, authenticated;
-grant select on public.league, public.teams, public.players, public.nights, public.games, public.player_history, public.team_history to anon, authenticated;
+grant select on public.league, public.teams, public.players, public.nights, public.games, public.player_history, public.team_history, public.schedule to anon, authenticated;
 grant execute on function
   public.start_night(date, uuid, uuid, uuid[], uuid[]),
   public.r5_flip(uuid), public.r5_put(uuid, uuid), public.r5_answer(uuid, uuid), public.r5_cancel(uuid),
@@ -405,7 +443,8 @@ grant execute on function
   public.admin_save_player(text, uuid, text, uuid, numeric), public.admin_remove_player(text, uuid),
   public.admin_set_season(text, text), public.admin_set_rules(text, text, int, numeric, int, int),
   public.admin_set_game_hcp(text, text, numeric, numeric), public.admin_delete_night(text, uuid),
-  public.admin_set_min_pct(text, numeric)
+  public.admin_set_min_pct(text, numeric),
+  public.admin_save_schedule(text, text, jsonb), public.admin_set_team_bar(text, uuid, text)
 to anon, authenticated;
 
 -- The PIN helper stays private; the app uses check_pin.
@@ -416,7 +455,7 @@ revoke execute on function public.pin_ok(text) from public, anon, authenticated;
 do $$
 declare t text;
 begin
-  foreach t in array array['league', 'teams', 'players', 'nights', 'games'] loop
+  foreach t in array array['league', 'teams', 'players', 'nights', 'games', 'schedule'] loop
     if not exists (
       select 1 from pg_publication_tables
       where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = t

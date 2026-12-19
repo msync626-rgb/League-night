@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react"
-import { CircleDot, ListOrdered, Settings2, Users } from "lucide-react"
+import { CalendarDays, CircleDot, ListOrdered, Settings2, Users } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { EightBall } from "@/components/EightBall"
 import { configured } from "@/lib/supabase"
@@ -8,11 +8,13 @@ import { Tonight } from "@/features/Tonight"
 import { Standings } from "@/features/Standings"
 import { Players } from "@/features/Players"
 import { Setup } from "@/features/Setup"
+import { Schedule } from "@/features/Schedule"
 import { NotConfigured } from "@/features/NotConfigured"
 import { cn } from "@/lib/utils"
 
 const TABS = [
   { id: "tonight", label: "Tonight", icon: CircleDot },
+  { id: "schedule", label: "Schedule", icon: CalendarDays },
   { id: "standings", label: "Standings", icon: ListOrdered },
   { id: "players", label: "Players", icon: Users },
   { id: "setup", label: "Setup", icon: Settings2 },
@@ -32,6 +34,7 @@ export default function App() {
 function LeagueApp() {
   const league = useLeague()
   const [tab, setTab] = useState<Tab>(fromHash)
+  const [prefill, setPrefill] = useState<{ home: string; away: string; date: string } | null>(null)
 
   useEffect(() => {
     const onHash = () => setTab(fromHash())
@@ -71,16 +74,35 @@ function LeagueApp() {
       </header>
 
       {tab === "tonight" && <Tonight league={league} onSetup={() => go("setup")} />}
+      {tab === "schedule" && (
+        <Schedule
+          data={league.data}
+          onSetup={() => go("setup")}
+          onStart={(p) => {
+            setPrefill(p)
+            go("setup")
+          }}
+        />
+      )}
       {tab === "standings" && <Standings data={league.data} />}
       {tab === "players" && <Players data={league.data} />}
-      {tab === "setup" && <Setup league={league} onStarted={() => go("tonight")} />}
+      {tab === "setup" && (
+        <Setup
+          league={league}
+          prefill={prefill}
+          onStarted={() => {
+            setPrefill(null)
+            go("tonight")
+          }}
+        />
+      )}
 
       {/* Phone tab bar */}
       <nav
         aria-label="Main"
         className="bg-background/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-4">
+        <div className="mx-auto grid max-w-lg grid-cols-5">
           {TABS.map((t) => {
             const Icon = t.icon
             const on = tab === t.id
@@ -90,7 +112,7 @@ function LeagueApp() {
                 onClick={() => go(t.id)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex h-16 flex-col items-center justify-center gap-1 text-[11px] font-medium",
+                  "flex h-16 flex-col items-center justify-center gap-1 text-[10.5px] font-medium",
                   on ? "text-primary" : "text-muted-foreground",
                 )}
               >
