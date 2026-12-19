@@ -95,15 +95,15 @@ function StartNight({
     if (!away && teams[1]) setAway(teams[1].id)
   }, [teams, home, away])
 
-  // Fill each lineup with the team's first four players when the team changes.
+  // Lineups start blank. When a team changes, clear any picks that aren't on the new team.
   const homeRoster = roster(d, home)
   const awayRoster = roster(d, away)
   useEffect(() => {
-    setHl((cur) => (cur.every((x) => homeRoster.some((p) => p.id === x)) ? cur : [0, 1, 2, 3].map((i) => homeRoster[i]?.id ?? "")))
+    setHl((cur) => cur.map((x) => (homeRoster.some((p) => p.id === x) ? x : "")))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [home, homeRoster.length])
   useEffect(() => {
-    setAl((cur) => (cur.every((x) => awayRoster.some((p) => p.id === x)) ? cur : [0, 1, 2, 3].map((i) => awayRoster[i]?.id ?? "")))
+    setAl((cur) => cur.map((x) => (awayRoster.some((p) => p.id === x) ? x : "")))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [away, awayRoster.length])
 
@@ -142,7 +142,7 @@ function StartNight({
             value={value[i]}
             onChange={(e) => setter((cur) => cur.map((x, j) => (j === i ? e.target.value : x)))}
           >
-            <option value="">Player {i + 1}</option>
+            <option value="">Pick player {i + 1}</option>
             {list.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} ({Number(p.handicap).toFixed(1)})
