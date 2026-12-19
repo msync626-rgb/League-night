@@ -11,6 +11,7 @@ import type { LeagueData, Player, Team } from "@/lib/types"
 import { makeSchedule } from "@/lib/schedule"
 import { fmtDate, roster, sortedNights, sortedTeams, teamName, today } from "@/lib/scoring"
 import * as api from "@/lib/api"
+import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
 
 const PIN_KEY = "league-night-pin"
 const readPin = () => {
@@ -32,6 +33,7 @@ export function Setup({ league, onStarted, prefill }: { league: LeagueApi; onSta
       <StartNight d={d} onStarted={onStarted} refresh={league.refresh} prefill={prefill ?? null} />
       {pin ? (
         <>
+          <HandicapReview d={d} pin={pin} />
           <TeamsAndPlayers d={d} pin={pin} />
           <Rules d={d} pin={pin} />
           <ScheduleMaker d={d} pin={pin} />
@@ -270,6 +272,83 @@ function HcpInput({ id, value, onChange }: { id: string; value: string; onChange
       value={value}
       onChange={(e) => onChange(e.target.value)}
     />
+  )
+}
+
+/* ---------- Weekly handicap review ---------- */
+
+function HandicapReview({ d, pin }: { d: LeagueData; pin: string }) {
+  const [busy, setBusy] = useState<string | null>(null)
+  const sugg = handicapSuggestions(d)
+  const list = [...sugg.values()]
+    .filter((x) => x.change !== 0 && d.players[x.id]?.team_id)
+    .sort((a, b) => Math.abs(b.change) - Math.abs(a.change) || (d.players[a.id]?.name ?? "").localeCompare(d.players[b.id]?.name ?? ""))
+
+  async function approve(ids: string[]) {
+    setBusy(ids.length === 1 ? ids[0] : "all")
+    let done = 0
+    for (const id of ids) {
+      const p = d.players[id]
+      const x = sugg.get(id)
+      if (!p || !x) continue
+      const r = await api.savePlayer(pin, p.id, p.name, p.team_id, x.suggested)
+      if (!r.ok) break
+      done++
+    }
+    setBusy(null)
+    if (done) toast.success(done === 1 ? "Handicap updated" : `${done} handicaps updated`)
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Weekly handicap review</CardTitle>
+        <CardDescription>
+          Suggestions from each player's last {HCP_RULES.window} games. Each game compares the real ball margin with the gap
+          between the two players' handicaps that night, plus a little extra for break and runs, table runs and 8 on the break.
+          Players need {HCP_RULES.minGames} games first, and a handicap moves at most {HCP_RULES.maxStep.toFixed(1)} a week. Nothing
+          changes until you approve it. Old nights keep the handicaps they were played with.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {list.length === 0 ? (
+          <p className="text-muted-foreground text-sm">Everyone is playing at their handicap. Nothing to change this week.</p>
+        ) : (
+          <>
+            <ul className="divide-y rounded-xl border">
+              {list.map((x) => {
+                const p = d.players[x.id]!
+                return (
+                  <li key={x.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5">
+                    <div className="min-w-0 flex-1 basis-56">
+                      <p className="font-semibold">
+                        {p.name} <span className="text-muted-foreground text-sm font-normal">· {teamName(d, p.team_id)}</span>
+                      </p>
+                      <p className="text-muted-foreground text-xs">{x.why}</p>
+                    </div>
+                    <span className="num font-semibold whitespace-nowrap">
+                      {x.current.toFixed(1)} →{" "}
+                      <span className={x.change > 0 ? "text-win" : "text-loss"}>
+                        {x.suggested.toFixed(1)} ({x.change > 0 ? "+" : "−"}
+                        {Math.abs(x.change).toFixed(1)})
+                      </span>
+                    </span>
+                    <Button size="sm" variant="outline" disabled={busy !== null} onClick={() => approve([x.id])}>
+                      {busy === x.id ? "Saving…" : "Approve"}
+                    </Button>
+                  </li>
+                )
+              })}
+            </ul>
+            <div>
+              <Button disabled={busy !== null} onClick={() => approve(list.map((x) => x.id))}>
+                {busy === "all" ? "Saving…" : `Approve all ${list.length}`}
+              </Button>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
   )
 }
 

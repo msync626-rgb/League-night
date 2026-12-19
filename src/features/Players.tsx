@@ -6,6 +6,9 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import type { LeagueData } from "@/lib/types"
 import { fmtDate, playerName, playerStats, rankingMinimum, type PlayerRow } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
+import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
+
+const HCP_STEP = HCP_RULES.maxStep.toFixed(1)
 
 type Key = "name" | "team" | "hcp" | "nights" | "gp" | "w" | "l" | "pct" | "pts" | "pa" | "gmPct" | "shut" | "br" | "tr" | "eb" | "mvp" | "e8" | "s8"
 const COLS: [Key, string][] = [
@@ -39,6 +42,20 @@ export function Players({ data }: { data: LeagueData }) {
   const req = useMemo(() => rankingMinimum(data, scope), [data, scope])
   const qualified = (r: PlayerRow) => r.gp > 0 && r.gp >= req.min
   const hcp = (r: PlayerRow) => Number(data.players[r.id]?.handicap ?? 0)
+  const sugg = useMemo(() => handicapSuggestions(data), [data])
+  const arrow = (id: string) => {
+    const x = sugg.get(id)
+    if (!x || x.change === 0) return null
+    return (
+      <span
+        className={cn("ml-1 text-xs font-semibold", x.change > 0 ? "text-win" : "text-loss")}
+        title={`Suggested ${x.suggested.toFixed(1)}`}
+      >
+        {x.change > 0 ? "↑" : "↓"}
+        {x.suggested.toFixed(1)}
+      </span>
+    )
+  }
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase()
     const list = term ? all.filter((r) => r.name.toLowerCase().includes(term) || r.team.toLowerCase().includes(term)) : all
@@ -122,7 +139,10 @@ export function Players({ data }: { data: LeagueData }) {
                   </button>
                 </TableCell>
                 <TableCell>{r.team}</TableCell>
-                <TableCell className="text-right">{hcp(r).toFixed(1)}</TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  {hcp(r).toFixed(1)}
+                  {arrow(r.id)}
+                </TableCell>
                 <TableCell className="text-right">{r.nights}</TableCell>
                 <TableCell className={cn("text-right", r.gp > 0 && r.gp < req.min && "text-muted-foreground")}>
                   {r.gp}
@@ -151,7 +171,8 @@ export function Players({ data }: { data: LeagueData }) {
         {req.possible} so far ({req.possible / 5} weeks × 5 games). Players below that show a dash and sit under the ranked
         players. Tap a column to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, TR is table runs, 8OB is 8 on the
-        break, MVP is nights picked as MVP by the other team. e8 and s8 are losses from sinking the 8 early or scratching on it.
+        break, MVP is nights picked as MVP by the other team. A green ↑ or red ↓ next to a handicap is this week's
+        suggested handicap from recent games; tap the player to see why. e8 and s8 are losses from sinking the 8 early or scratching on it.
         {data.history.length > 0 &&
           " Totals include each player's numbers from the league stats sheet before the app; the games list only shows games scored in the app."}
       </p>
@@ -165,6 +186,31 @@ export function Players({ data }: { data: LeagueData }) {
                 {detail.team} · handicap {hcp(detail).toFixed(1)} · {scope === "season" ? "This season" : "Career"}
               </DialogDescription>
             </DialogHeader>
+            {(() => {
+              const x = sugg.get(detail.id)
+              if (!x) return null
+              return (
+                <div className="bg-muted/60 grid gap-1 rounded-xl border p-3 text-sm">
+                  <p className="font-semibold">
+                    Handicap check:{" "}
+                    {x.change === 0 ? (
+                      <span>stay at {x.current.toFixed(1)}</span>
+                    ) : (
+                      <span className={x.change > 0 ? "text-win" : "text-loss"}>
+                        {x.current.toFixed(1)} → {x.suggested.toFixed(1)}
+                      </span>
+                    )}
+                  </p>
+                  <p className="text-muted-foreground">{x.why}</p>
+                  {x.games > 0 && (
+                    <p className="text-muted-foreground text-xs">
+                      Last {x.games} games: {x.avgPts.toFixed(1)} points a game, {(x.winPct * 100).toFixed(0)}% wins
+                      {x.change !== 0 && x.target !== x.suggested ? `. Heading toward ${x.target.toFixed(1)}, ${HCP_STEP} at most each week` : ""}.
+                    </p>
+                  )}
+                </div>
+              )
+            })()}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(7rem,1fr))] gap-2">
               {(
                 [
