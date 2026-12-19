@@ -31,9 +31,11 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
           <h2 className="font-display text-3xl sm:text-4xl">Dues</h2>
         )}
         <p className="text-muted-foreground mt-1">
-          {money(FEE)} a game. A full night is {money(FEE * 5)} a player and {money(FEE * 20)} a team.
+          {editable
+            ? `${money(FEE)} a game. A full night is ${money(FEE * 5)} a player and ${money(FEE * 20)} a team.`
+            : `Team dues to the league: ${money(FEE)} a game, ${money(FEE * 20)} for a full night.`}
           {season.season ? ` Totals are for ${season.season}.` : ""}
-          {editable ? " Tap a button to mark it paid or not paid." : " Payments are marked on the Admin page."}
+          {editable ? " Tap a button to mark it paid or not paid." : " Each player's season dues show on the Players page."}
         </p>
       </div>
 
@@ -54,11 +56,13 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
                 <div key={side} className="bg-card overflow-hidden rounded-2xl border shadow-xs">
                   <div className="flex items-baseline justify-between gap-2 border-b px-3 py-2.5">
                     <h3 className="font-semibold">{nd.teamName}</h3>
-                    <span className="text-muted-foreground text-sm">
-                      {money(nd.collected)} of {money(nd.total)} collected
-                    </span>
+                    {editable && (
+                      <span className="text-muted-foreground text-sm">
+                        {money(nd.collected)} of {money(nd.total)} collected
+                      </span>
+                    )}
                   </div>
-                  {nd.players.length === 0 ? (
+                  {!editable ? null : nd.players.length === 0 ? (
                     <p className="text-muted-foreground px-3 py-3 text-sm">No games scored yet.</p>
                   ) : (
                     <ul className="divide-y">
@@ -105,7 +109,8 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
         {totalDue > 0 && <p className="text-muted-foreground text-sm">Teams still owe the league {money(totalDue)} in all.</p>}
       </section>
 
-      {/* ---------- Season: players ---------- */}
+      {/* ---------- Season: players (Admin only; the Dues tab shows team dues) ---------- */}
+      {editable && (
       <section className="grid gap-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-display text-xl">Players</h3>
@@ -125,6 +130,7 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
         </div>
         <BalanceTable rows={players} showTeam={!teamFilter} empty="No player dues yet." />
       </section>
+      )}
     </Wrap>
   )
 }
