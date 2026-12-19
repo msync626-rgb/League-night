@@ -31,7 +31,7 @@ const COLS: [Key, string][] = [
 export function Players({ data }: { data: LeagueData }) {
   const [scope, setScope] = useState<"career" | "season">("career")
   const [q, setQ] = useState("")
-  const [sort, setSort] = useState<{ k: Key; dir: 1 | -1 }>({ k: "pts", dir: -1 })
+  const [sort, setSort] = useState<{ k: Key; dir: 1 | -1 }>({ k: "pct", dir: -1 })
   const [open, setOpen] = useState<string | null>(null)
 
   const all = useMemo(() => playerStats(data, scope), [data, scope])
@@ -44,17 +44,21 @@ export function Players({ data }: { data: LeagueData }) {
       const x = val(a)
       const y = val(b)
       const c = typeof x === "string" ? x.localeCompare(String(y)) : (x as number) - (y as number)
-      return c * sort.dir || a.name.localeCompare(b.name)
+      // Ties: more wins, then more games played, rank higher.
+      return c * sort.dir || b.w - a.w || b.gp - a.gp || a.name.localeCompare(b.name)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [all, q, sort])
 
-  const lead = all.filter((r) => r.gp).sort((a, b) => b.pts - a.pts)[0]
+  // Player standings: ranked by win percentage (ties: more wins, then more games).
+  const ranked = all.filter((r) => r.gp).sort((a, b) => b.pct - a.pct || b.w - a.w || b.gp - a.gp)
+  const rankOf = new Map(ranked.map((r, i) => [r.id, i + 1]))
+  const lead = ranked[0]
   const detail = open ? all.find((r) => r.id === open) : undefined
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
-      <h2 className="font-display text-3xl sm:text-4xl">{lead ? `${lead.name} leads with ${lead.pts} points` : "Players"}</h2>
+      <h2 className="font-display text-3xl sm:text-4xl">{lead ? `${lead.name} leads at ${(lead.pct * 100).toFixed(1)}%` : "Players"}</h2>
       <div className="my-4 flex flex-wrap gap-2">
         <div className="flex gap-1.5">
           {(["career", "season"] as const).map((s) => (
@@ -77,6 +81,7 @@ export function Players({ data }: { data: LeagueData }) {
       <Table>
         <TableHeader>
           <TableRow>
+            <TableHead className="w-10 text-right">#</TableHead>
             {COLS.map(([k, label], i) => (
               <TableHead key={k} className={i > 1 ? "text-right" : ""}>
                 <button
@@ -95,13 +100,14 @@ export function Players({ data }: { data: LeagueData }) {
         <TableBody>
           {rows.length === 0 ? (
             <TableRow>
-              <TableCell colSpan={COLS.length} className="text-muted-foreground">
+              <TableCell colSpan={COLS.length + 1} className="text-muted-foreground">
                 No players yet. Add them in Setup.
               </TableCell>
             </TableRow>
           ) : (
             rows.map((r) => (
               <TableRow key={r.id}>
+                <TableCell className="text-muted-foreground text-right">{rankOf.get(r.id) ?? "–"}</TableCell>
                 <TableCell>
                   <button
                     className="min-h-10 font-semibold underline decoration-border underline-offset-4"
@@ -133,7 +139,7 @@ export function Players({ data }: { data: LeagueData }) {
       </Table>
       </div>
       <p className="text-muted-foreground mt-3 text-sm">
-        Tap a column to sort, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
+        Players are ranked by win percentage (#). Tap a column to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, 8OB is 8 on the
         break, MVP is nights picked as MVP by the other team. e8 and s8 are losses from sinking the 8 early or scratching on it.
         {data.history.length > 0 &&
