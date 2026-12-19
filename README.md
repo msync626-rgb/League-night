@@ -13,13 +13,14 @@ This matches the IBL score sheet.
 - **Points:** winning a round is worth 2 points. Once all 5 rounds are in, the team with the most total balls for the night gets 3 more. A tie splits the points.
 - **Standings** add up points for the season. Total balls break ties.
 - **Rounds 1 to 4:** each of the 4 players plays all 4 on the other team once, and the break alternates (away team breaks round 1). **Round 5:** a coin flip decides who puts up first, then the teams take turns.
+- **Admin:** the Admin tab needs the league PIN. It holds team names and home bars, rosters, player handicaps and the weekly handicap review, the rules, the schedule and deleting nights. Starting a night stays open to everyone from the New night button.
 - **Subs:** each round has a **Sub** button. Pick the team, who's coming out and who's going in, then choose the rest of the night or just that round. Subs come only from that team's own roster, and the sub's handicap is used. Games already scored stay with the original player. In round 5, the whole roster shows when putting up a player.
 - **Timeouts:** 10 per team per night. Mark them when you score a game, and the sheet shows how many each team has left.
 - **Player stats** are kept career-long, with a switch for this season only. They include weeks played, W, L, W%, points for and against, game point %, 10/0 wins, break and runs, 8 on the break and MVP nights.
-- **Schedule:** in Setup, pick the first league night and tap Make the schedule. Every team plays every other team twice, once at each home bar. With 13 teams that's 26 weeks with 2 byes each. Add each team's home bar under Edit team. The Schedule tab shows each week, the score once a night is played, and a Start night button on the day.
+- **Schedule:** in Admin, pick the first league night and tap Make the schedule. Every team plays every other team twice, once at each home bar. With 13 teams that's 26 weeks with 2 byes each. Add each team's home bar under Edit team. The Schedule tab shows each week, the score once a night is played, and a Start night button on the day.
 - **MVP:** at the end of the night, each team picks the other team's MVP under Player summary.
 
-You can change the bonus amounts, timeouts and which team gets the handicap in Setup.
+You can change the bonus amounts, timeouts and which team gets the handicap in Admin.
 
 ## Setup: about 20 minutes, once
 
@@ -59,7 +60,7 @@ If you change the environment variables later, open the project's **Deployments*
 
 ### 4. First time in the app
 
-1. Open your link and go to **Setup**.
+1. Open your link and go to **Admin**.
 2. Under League settings, enter your PIN. The phone remembers it until you tap Lock.
 3. Name the season, then add your teams and players with their handicaps.
 4. Under **Start a night**, pick the two teams and four players each, and tap Start night. Everyone with the link can now score.
@@ -80,7 +81,7 @@ You can deploy from your computer too, with `npx vercel` in this folder. Add the
 
 - **Security:** anyone with the link can enter or fix scores, start nights, and finish or reopen a night. They can't change teams, players, handicaps or the season, and they can't delete anything without the PIN. Keep the PIN to yourself.
 - **Handicap changes** apply to games set up after the change. Nights already started keep the handicaps from when they began.
-- **Mistakes:** tap any game to fix it. Every save shows an Undo. A night started by mistake can be deleted in Setup (needs the PIN).
+- **Mistakes:** tap any game to fix it. Every save shows an Undo. A night started by mistake can be deleted in Admin (needs the PIN).
 - **Free tier:** Supabase pauses free projects after a week with no use. If the app ever says it can't reach the league, open your Supabase dashboard and click **Restore**. Regular weekly use keeps it awake.
 
 ## Project layout
@@ -90,6 +91,6 @@ supabase/schema.sql      database tables, access rules and league actions
 src/lib/scoring.ts       points, handicaps, round results, standings, player stats
 src/lib/api.ts           every call the app makes to Supabase
 src/hooks/useLeague.ts   loads the league and keeps it live
-src/features/            Tonight, round 5, score entry, Standings, Players, Setup
+src/features/            Tonight, round 5, score entry, Standings, Players, start night and Admin (Setup.tsx)
 src/components/ui/       shadcn/ui components
 ```

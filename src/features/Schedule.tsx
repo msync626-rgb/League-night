@@ -71,11 +71,11 @@ export function Schedule({
       <main className="mx-auto grid max-w-5xl justify-items-start gap-3 px-4 py-10">
         <h2 className="font-display text-3xl">No schedule yet</h2>
         <p className="text-muted-foreground max-w-prose">
-          Make one in Setup: pick the first league night and every team plays every other team twice, once at each home bar,
+          Make one in Admin: pick the first league night and every team plays every other team twice, once at each home bar,
           with 2 bye weeks each.
         </p>
         <Button size="lg" onClick={onSetup}>
-          Go to setup
+          Go to Admin
         </Button>
       </main>
     )

@@ -25,7 +25,7 @@ export function Standings({ data }: { data: LeagueData }) {
       </div>
 
       {rows.length === 0 ? (
-        <p className="text-muted-foreground">Add teams in Setup and the standings show up here.</p>
+        <p className="text-muted-foreground">Add teams in Admin and the standings show up here.</p>
       ) : (
         <>
           {/* End-of-season places: top 3 paid, top 4 to playoffs, the rest to the last chance qualifier */}

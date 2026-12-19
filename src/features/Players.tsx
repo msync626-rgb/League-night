@@ -123,7 +123,7 @@ export function Players({ data }: { data: LeagueData }) {
           {rows.length === 0 ? (
             <TableRow>
               <TableCell colSpan={COLS.length + 1} className="text-muted-foreground">
-                No players yet. Add them in Setup.
+                No players yet. Add them in Admin.
               </TableCell>
             </TableRow>
           ) : (

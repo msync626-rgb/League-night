@@ -26,7 +26,7 @@ import { TimeoutClock } from "./TimeoutClock"
 
 export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
-export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () => void }) {
+export function Tonight({ league, onSetup, onAdmin }: { league: LeagueApi; onSetup: () => void; onAdmin: () => void }) {
   const d = league.data
   const nights = useMemo(() => sortedNights(d), [d])
   const [picked, setPicked] = useState<string | null>(null)
@@ -42,11 +42,16 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
       <div className="mx-auto grid max-w-5xl justify-items-start gap-3 px-4 py-14">
         <h2 className="font-display text-3xl">No nights yet</h2>
         <p className="text-muted-foreground max-w-prose">
-          Add your teams and players, then start a night. Everyone with the link sees scores the moment they're tapped in.
+          Add your teams and players in Admin, then start a night. Everyone with the link sees scores the moment they're tapped in.
         </p>
-        <Button size="lg" onClick={onSetup}>
-          Go to setup
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button size="lg" onClick={onSetup}>
+            Start a night
+          </Button>
+          <Button size="lg" variant="outline" onClick={onAdmin}>
+            Go to Admin
+          </Button>
+        </div>
       </div>
     )
   }

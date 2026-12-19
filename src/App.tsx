@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react"
-import { CalendarDays, CircleDot, ListOrdered, Settings2, Users } from "lucide-react"
+import { CalendarDays, CircleDot, ListOrdered, LockKeyhole, Users } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { EightBall } from "@/components/EightBall"
 import { configured } from "@/lib/supabase"
@@ -7,7 +7,7 @@ import { useLeague, type Status } from "@/hooks/useLeague"
 import { Tonight } from "@/features/Tonight"
 import { Standings } from "@/features/Standings"
 import { Players } from "@/features/Players"
-import { Setup } from "@/features/Setup"
+import { Admin, StartPage } from "@/features/Setup"
 import { Schedule } from "@/features/Schedule"
 import { NotConfigured } from "@/features/NotConfigured"
 import { cn } from "@/lib/utils"
@@ -17,12 +17,15 @@ const TABS = [
   { id: "schedule", label: "Schedule", icon: CalendarDays },
   { id: "standings", label: "Standings", icon: ListOrdered },
   { id: "players", label: "Players", icon: Users },
-  { id: "setup", label: "Setup", icon: Settings2 },
+  { id: "admin", label: "Admin", icon: LockKeyhole },
 ] as const satisfies readonly { id: string; label: string; icon: ComponentType<{ className?: string }> }[]
-type Tab = (typeof TABS)[number]["id"]
+/** "start" is the start-a-night page, opened from buttons rather than the tab bar. */
+type Tab = (typeof TABS)[number]["id"] | "start"
 
 const fromHash = (): Tab => {
   const h = window.location.hash.slice(1)
+  if (h === "start") return "start"
+  if (h === "setup") return "admin"
   return (TABS.find((t) => t.id === h)?.id ?? "tonight") as Tab
 }
 
@@ -60,10 +63,10 @@ function LeagueApp() {
               <button
                 key={t.id}
                 onClick={() => go(t.id)}
-                aria-current={tab === t.id ? "page" : undefined}
+                aria-current={tab === t.id || (tab === "start" && t.id === "tonight") ? "page" : undefined}
                 className={cn(
                   "h-9 rounded-full px-4 text-sm font-medium transition-colors",
-                  tab === t.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+                  tab === t.id || (tab === "start" && t.id === "tonight") ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {t.label}
@@ -73,21 +76,21 @@ function LeagueApp() {
         </div>
       </header>
 
-      {tab === "tonight" && <Tonight league={league} onSetup={() => go("setup")} />}
+      {tab === "tonight" && <Tonight league={league} onSetup={() => go("start")} onAdmin={() => go("admin")} />}
       {tab === "schedule" && (
         <Schedule
           data={league.data}
-          onSetup={() => go("setup")}
+          onSetup={() => go("admin")}
           onStart={(p) => {
             setPrefill(p)
-            go("setup")
+            go("start")
           }}
         />
       )}
       {tab === "standings" && <Standings data={league.data} />}
       {tab === "players" && <Players data={league.data} />}
-      {tab === "setup" && (
-        <Setup
+      {tab === "start" && (
+        <StartPage
           league={league}
           prefill={prefill}
           onStarted={() => {
@@ -96,6 +99,7 @@ function LeagueApp() {
           }}
         />
       )}
+      {tab === "admin" && <Admin league={league} />}
 
       {/* Phone tab bar */}
       <nav
@@ -105,7 +109,7 @@ function LeagueApp() {
         <div className="mx-auto grid max-w-lg grid-cols-5">
           {TABS.map((t) => {
             const Icon = t.icon
-            const on = tab === t.id
+            const on = tab === t.id || (tab === "start" && t.id === "tonight")
             return (
               <button
                 key={t.id}

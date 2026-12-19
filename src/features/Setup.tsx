@@ -24,17 +24,27 @@ const readPin = () => {
 
 type Prefill = { home: string; away: string; date: string } | null
 
-export function Setup({ league, onStarted, prefill }: { league: LeagueApi; onStarted: () => void; prefill?: Prefill }) {
+/** Starting a night is open to everyone. */
+export function StartPage({ league, onStarted, prefill }: { league: LeagueApi; onStarted: () => void; prefill?: Prefill }) {
+  return (
+    <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
+      <h2 className="font-display text-3xl sm:text-4xl">Start a night</h2>
+      <StartNight d={league.data} onStarted={onStarted} refresh={league.refresh} prefill={prefill ?? null} />
+    </main>
+  )
+}
+
+/** League admin: rosters, handicaps, teams, home bars, rules, schedule and nights. Needs the league PIN. */
+export function Admin({ league }: { league: LeagueApi }) {
   const [pin, setPin] = useState(readPin)
   const d = league.data
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
-      <h2 className="font-display text-3xl sm:text-4xl">Setup</h2>
-      <StartNight d={d} onStarted={onStarted} refresh={league.refresh} prefill={prefill ?? null} />
+      <h2 className="font-display text-3xl sm:text-4xl">Admin</h2>
       {pin ? (
         <>
-          <HandicapReview d={d} pin={pin} />
           <TeamsAndPlayers d={d} pin={pin} />
+          <HandicapReview d={d} pin={pin} />
           <Rules d={d} pin={pin} />
           <ScheduleMaker d={d} pin={pin} />
           <Nights d={d} pin={pin} />
@@ -50,7 +60,7 @@ export function Setup({ league, onStarted, prefill }: { league: LeagueApi; onSta
                 setPin("")
               }}
             >
-              Lock league settings on this phone
+              Lock admin on this device
             </Button>
           </div>
         </>
@@ -60,8 +70,6 @@ export function Setup({ league, onStarted, prefill }: { league: LeagueApi; onSta
     </main>
   )
 }
-
-/* ---------- Start a night (anyone) ---------- */
 
 function StartNight({
   d,
@@ -227,8 +235,8 @@ function Unlock({ onUnlock }: { onUnlock: (pin: string) => void }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>League settings</CardTitle>
-        <CardDescription>Teams, players, handicaps and the season are locked with the league PIN.</CardDescription>
+        <CardTitle>Enter the admin PIN</CardTitle>
+        <CardDescription>Team names, home bars, rosters, handicaps, rules and the schedule are locked with the league PIN.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="flex flex-wrap gap-2">
