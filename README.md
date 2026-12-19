@@ -13,7 +13,7 @@ This matches the IBL score sheet.
 - **Points:** winning a round is worth 2 points. Once all 5 rounds are in, the team with the most total balls for the night gets 3 more. A tie splits the points.
 - **Standings** add up points for the season. Total balls break ties.
 - **Rounds 1 to 4:** each of the 4 players plays all 4 on the other team once, and the break alternates (away team breaks round 1). **Round 5:** a coin flip decides who puts up first, then the teams take turns.
-- **Subs:** open an unscored game and use "Put in a sub" to swap in any player. The sub's handicap is used. In round 5 you can put up a sub from the list.
+- **Subs:** once a night has started, tap **Put in a sub** at the top, pick who's coming out and who's going in, and the sub takes every game that player hasn't played yet (round 5 too). Games already scored stay with the original player. To change just one game, open it and use "Put in a sub or change a player". The sub's handicap is used. In round 5 you can also put up a sub from the list.
 - **Timeouts:** 10 per team per night. Mark them when you score a game, and the sheet shows how many each team has left.
 - **Player stats** are kept career-long, with a switch for this season only. They include weeks played, W, L, W%, points for and against, game point %, 10/0 wins, break and runs, 8 on the break and MVP nights.
 - **Schedule:** in Setup, pick the first league night and tap Make the schedule. Every team plays every other team twice, once at each home bar. With 13 teams that's 26 weeks with 2 byes each. Add each team's home bar under Edit team. The Schedule tab shows each week, the score once a night is played, and a Start night button on the day.

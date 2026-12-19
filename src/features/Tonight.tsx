@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { Award, Timer } from "lucide-react"
+import { Award, Timer, UserRoundPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueApi } from "@/hooks/useLeague"
@@ -20,6 +20,7 @@ import { setMvp, setNightStatus } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { GameDialog } from "./GameDialog"
 import { RoundFive } from "./RoundFive"
+import { SubDialog } from "./SubDialog"
 
 export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
@@ -28,6 +29,7 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
   const nights = useMemo(() => sortedNights(d), [d])
   const [picked, setPicked] = useState<string | null>(null)
   const [openGame, setOpenGame] = useState<string | null>(null)
+  const [subOpen, setSubOpen] = useState(false)
 
   const night: Night | undefined =
     (picked && d.nights[picked]) || nights.find((n) => n.status !== "final") || nights[0]
@@ -72,6 +74,11 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
             </option>
           ))}
         </NativeSelect>
+        {!final && done < games.length && (
+          <Button variant="outline" onClick={() => setSubOpen(true)}>
+            <UserRoundPlus /> Put in a sub
+          </Button>
+        )}
         <Button variant="outline" onClick={onSetup}>
           New night
         </Button>
@@ -177,6 +184,8 @@ export function Tonight({ league, onSetup }: { league: LeagueApi; onSetup: () =>
           {final ? "Reopen night" : "Finish night"}
         </Button>
       </div>
+
+      <SubDialog d={d} night={night} open={subOpen} onClose={() => setSubOpen(false)} />
 
       <GameDialog
         d={d}
