@@ -101,7 +101,7 @@ function LeagueApp() {
           }}
         />
       )}
-      {tab === "dues" && <Dues data={league.data} onAdmin={() => go("admin")} />}
+      {tab === "dues" && <Dues data={league.data} />}
       {tab === "admin" && <Admin league={league} />}
 
       {/* Phone tab bar */}

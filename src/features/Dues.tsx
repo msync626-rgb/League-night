@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"
+import { useMemo, useState, type ReactNode } from "react"
 import { Check } from "lucide-react"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueData, Side } from "@/lib/types"
@@ -6,10 +6,13 @@ import { fmtDate, sortedNights, teamName } from "@/lib/scoring"
 import { FEE, money, nightDues, seasonDues, type Balance } from "@/lib/dues"
 import { setPaid } from "@/lib/api"
 import { cn } from "@/lib/utils"
-import { readPin } from "./Setup"
 
-export function Dues({ data: d, onAdmin }: { data: LeagueData; onAdmin: () => void }) {
-  const pin = readPin()
+/**
+ * Dues for each night and the season. On the Dues tab it's read-only. On the Admin page (with the PIN) payments can be
+ * marked paid.
+ */
+export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
+  const editable = !!pin
   const nights = useMemo(() => sortedNights(d), [d])
   const [picked, setPicked] = useState<string | null>(null)
   const night = (picked && d.nights[picked]) || nights.find((n) => n.status !== "final") || nights[0]
@@ -20,24 +23,19 @@ export function Dues({ data: d, onAdmin }: { data: LeagueData; onAdmin: () => vo
   const players = teamFilter ? season.players.filter((p) => p.team === teamFilter) : season.players
 
   return (
-    <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
+    <Wrap editable={editable}>
       <div>
-        <h2 className="font-display text-3xl sm:text-4xl">Dues</h2>
+        {editable ? (
+          <h3 className="font-display text-2xl">Dues payments</h3>
+        ) : (
+          <h2 className="font-display text-3xl sm:text-4xl">Dues</h2>
+        )}
         <p className="text-muted-foreground mt-1">
           {money(FEE)} a game. A full night is {money(FEE * 5)} a player and {money(FEE * 20)} a team.
           {season.season ? ` Totals are for ${season.season}.` : ""}
+          {editable ? " Tap a button to mark it paid or not paid." : " Payments are marked on the Admin page."}
         </p>
       </div>
-
-      {!pin && (
-        <p className="bg-card text-muted-foreground rounded-xl border px-3 py-2 text-sm">
-          Anyone can see dues. Marking payments needs the admin PIN.{" "}
-          <button className="text-foreground font-semibold underline underline-offset-4" onClick={onAdmin}>
-            Unlock on the Admin page
-          </button>
-          .
-        </p>
-      )}
 
       {/* ---------- One night ---------- */}
       {night ? (
@@ -73,9 +71,9 @@ export function Dues({ data: d, onAdmin }: { data: LeagueData; onAdmin: () => vo
                           <span className="num w-12 text-right font-semibold">{money(p.owed)}</span>
                           <PaidButton
                             paid={p.paid}
-                            disabled={!pin}
+                            editable={editable}
                             label={`${p.name} paid`}
-                            onToggle={() => setPaid(pin, night.id, "player", p.id, p.owed, !p.paid)}
+                            onToggle={() => setPaid(pin!, night.id, "player", p.id, p.owed, !p.paid)}
                           />
                         </li>
                       ))}
@@ -86,9 +84,9 @@ export function Dues({ data: d, onAdmin }: { data: LeagueData; onAdmin: () => vo
                     <span className="num font-bold">{money(nd.total)}</span>
                     <PaidButton
                       paid={nd.teamPaid}
-                      disabled={!pin || !nd.teamId || nd.total === 0}
+                      editable={editable && !!nd.teamId && nd.total > 0}
                       label={`${nd.teamName} paid the league`}
-                      onToggle={() => setPaid(pin, night.id, "team", nd.teamId, nd.total, !nd.teamPaid)}
+                      onToggle={() => setPaid(pin!, night.id, "team", nd.teamId, nd.total, !nd.teamPaid)}
                     />
                   </div>
                 </div>
@@ -127,21 +125,45 @@ export function Dues({ data: d, onAdmin }: { data: LeagueData; onAdmin: () => vo
         </div>
         <BalanceTable rows={players} showTeam={!teamFilter} empty="No player dues yet." />
       </section>
-    </main>
+    </Wrap>
   )
 }
 
-function PaidButton({ paid, disabled, label, onToggle }: { paid: boolean; disabled: boolean; label: string; onToggle: () => void }) {
+function Wrap({ editable, children }: { editable: boolean; children: ReactNode }) {
+  return editable ? (
+    <section className="grid gap-4 pt-2">{children}</section>
+  ) : (
+    <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">{children}</main>
+  )
+}
+
+function PaidButton({ paid, editable, label, onToggle }: { paid: boolean; editable: boolean; label: string; onToggle: () => void }) {
+  // Read-only: just show the status.
+  if (!editable)
+    return (
+      <span
+        className={cn(
+          "flex h-9 min-w-[5.5rem] items-center justify-center gap-1 rounded-lg px-2.5 text-sm font-semibold",
+          paid ? "bg-win/15 text-win" : "text-muted-foreground",
+        )}
+      >
+        {paid ? (
+          <>
+            <Check className="size-4" /> Paid
+          </>
+        ) : (
+          "Not paid"
+        )}
+      </span>
+    )
   return (
     <button
       aria-pressed={paid}
       aria-label={label}
-      disabled={disabled}
       onClick={onToggle}
       className={cn(
-        "flex h-9 min-w-[5.5rem] items-center justify-center gap-1 rounded-lg border px-2.5 text-sm font-semibold disabled:cursor-default",
+        "hover:bg-muted flex h-9 min-w-[5.5rem] items-center justify-center gap-1 rounded-lg border px-2.5 text-sm font-semibold",
         paid ? "border-win bg-win/15 text-win" : "bg-background text-muted-foreground",
-        !disabled && "hover:bg-muted",
       )}
     >
       {paid ? (

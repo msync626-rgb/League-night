@@ -12,9 +12,10 @@ import { makeSchedule } from "@/lib/schedule"
 import { fmtDate, roster, sortedNights, sortedTeams, teamName, today } from "@/lib/scoring"
 import * as api from "@/lib/api"
 import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
+import { Dues } from "./Dues"
 
-export const PIN_KEY = "league-night-pin"
-export const readPin = () => {
+const PIN_KEY = "league-night-pin"
+const readPin = () => {
   try {
     return localStorage.getItem(PIN_KEY) ?? ""
   } catch {
@@ -45,6 +46,7 @@ export function Admin({ league }: { league: LeagueApi }) {
         <>
           <TeamsAndPlayers d={d} pin={pin} />
           <HandicapReview d={d} pin={pin} />
+          <Dues data={d} pin={pin} />
           <Rules d={d} pin={pin} />
           <ScheduleMaker d={d} pin={pin} />
           <Nights d={d} pin={pin} />
