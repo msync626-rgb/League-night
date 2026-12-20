@@ -19,7 +19,7 @@ import {
   tos,
   type RoundResult,
 } from "@/lib/scoring"
-import { setGamePlayer, setMvp, setNightStatus } from "@/lib/api"
+import { callTimeout, setGamePlayer, setMvp, setNightStatus } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { GameDialog } from "./GameDialog"
 import { RoundFive } from "./RoundFive"
@@ -91,6 +91,11 @@ export function Tonight({
   const home = teamName(d, night.home_id)
   const away = teamName(d, night.away_id)
   const lead = (i: 0 | 1) => result.roundPts[i] > result.roundPts[1 - i]
+  // A timeout called from the player's name on the sheet. Starts the 2-minute clock for every phone.
+  const timeout = async (g: Game, side: Side) => {
+    const r = await callTimeout(g.id, side, 1)
+    if (r.ok && r.data) league.put("games", r.data as unknown as { id: string })
+  }
 
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-4">
@@ -180,6 +185,8 @@ export function Tonight({
             games={rg}
             rr={result.rounds.find((x) => x.round === r)!}
             onOpen={setOpenGame}
+            onTimeout={final ? undefined : timeout}
+            toLeft={[toHome, toAway]}
             onSub={!final && rg.some((g) => !g.winner) ? () => setSubRound(r) : undefined}
           />
         )
@@ -197,6 +204,8 @@ export function Tonight({
             games={gs}
             rr={result.rounds.find((x) => x.round === 5)}
             onOpen={setOpenGame}
+            onTimeout={final ? undefined : timeout}
+            toLeft={[toHome, toAway]}
             onSub={!final && gs.some((g) => !g.winner) ? () => setSubRound(5) : undefined}
           >
             {children}
@@ -417,6 +426,8 @@ function RoundCard({
   games,
   rr,
   onOpen,
+  onTimeout,
+  toLeft,
   onSub,
   children,
 }: {
@@ -427,6 +438,8 @@ function RoundCard({
   games: Game[]
   rr: RoundResult | undefined
   onOpen: (id: string) => void
+  onTimeout?: (g: Game, side: Side) => void
+  toLeft?: [number, number]
   onSub?: () => void
   children?: ReactNode
 }) {
@@ -452,7 +465,15 @@ function RoundCard({
       </div>
 
       {games.map((g) => (
-        <GameRow key={g.id} g={g} d={d} night={night} onOpen={() => onOpen(g.id)} />
+        <GameRow
+          key={g.id}
+          g={g}
+          d={d}
+          night={night}
+          onOpen={() => onOpen(g.id)}
+          onTimeout={onTimeout && !g.winner ? (side) => onTimeout(g, side) : undefined}
+          toLeft={toLeft}
+        />
       ))}
 
       {games.flatMap((g) =>
@@ -517,8 +538,23 @@ function Row({ label, left, right, a, b, muted }: { label: string; left?: string
   )
 }
 
-function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night; onOpen: () => void }) {
+function GameRow({
+  g,
+  d,
+  night,
+  onOpen,
+  onTimeout,
+  toLeft,
+}: {
+  g: Game
+  d: LeagueData
+  night: Night
+  onOpen: () => void
+  onTimeout?: (side: Side) => void
+  toLeft?: [number, number]
+}) {
   const [h, a] = points(g)
+  const [busy, setBusy] = useState<Side | null>(null)
   const ghosts = ghostSides(night, g)
   const sub = (pid: string, side: Side) => {
     const p = d.players[pid]
@@ -536,28 +572,64 @@ function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night
     if (!won && g.end_type === "scratch8") tags.push("s8")
     return tags.length ? <span className="block text-[9px] leading-none font-bold tracking-wide opacity-80">{tags.join(" ")}</span> : null
   }
-  const name = (pid: string, hcp: number, side: Side, to: number) => (
-    <span className={cn("flex min-w-0 items-center gap-1", side === "away" && "justify-start")}>
-      <span className="truncate">
-        {ghosts.includes(side) && <span className="text-muted-foreground text-xs">Ghost · </span>}
-        {sub(pid, side) && <span className="text-muted-foreground text-xs">Sub · </span>}
-        {playerName(d, pid)}
-        <span className="text-muted-foreground"> ({Number(hcp).toFixed(1)})</span>
-      </span>
-      {to > 0 && (
+  // Timeout button by each player while the game is being played. Shows how many they've used this game.
+  const toButton = (side: Side, to: number) => {
+    const left = toLeft ? toLeft[side === "home" ? 0 : 1] : 0
+    if (!onTimeout) {
+      return to > 0 ? (
         <span className="text-loss flex shrink-0 items-center text-[11px] font-semibold" aria-label={`${to} timeout${to === 1 ? "" : "s"} used`}>
           <Timer className="size-3.5" />
           {to > 1 ? to : ""}
         </span>
-      )}
+      ) : null
+    }
+    return (
+      <button
+        type="button"
+        disabled={busy !== null || left <= 0}
+        aria-label={`Timeout for ${playerName(d, side === "home" ? g.home_p : g.away_p)}${to ? `, ${to} used this game` : ""}`}
+        title={left <= 0 ? "No timeouts left" : "Call a timeout"}
+        onClick={async (e) => {
+          e.stopPropagation()
+          setBusy(side)
+          await onTimeout(side)
+          setBusy(null)
+        }}
+        className={cn(
+          "flex h-8 shrink-0 items-center gap-0.5 rounded-full border px-2 text-[11px] font-semibold transition-colors disabled:opacity-40",
+          to > 0 ? "border-loss/50 bg-loss/10 text-loss" : "text-muted-foreground hover:text-foreground hover:border-foreground/40",
+        )}
+      >
+        <Timer className="size-3.5" />
+        {to > 0 ? to : "TO"}
+      </button>
+    )
+  }
+  const name = (pid: string, hcp: number, side: Side) => (
+    <span className="truncate">
+      {ghosts.includes(side) && <span className="text-muted-foreground text-xs">Ghost · </span>}
+      {sub(pid, side) && <span className="text-muted-foreground text-xs">Sub · </span>}
+      {playerName(d, pid)}
+      <span className="text-muted-foreground"> ({Number(hcp).toFixed(1)})</span>
     </span>
   )
   return (
-    <button
+    <div
+      role="button"
+      tabIndex={0}
       onClick={onOpen}
-      className="hover:bg-muted/60 focus-visible:bg-muted grid min-h-12 w-full grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 text-left text-sm outline-none"
+      onKeyDown={(e) => {
+        if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault()
+          onOpen()
+        }
+      }}
+      className="hover:bg-muted/60 focus-visible:bg-muted grid min-h-12 w-full cursor-pointer grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 text-left text-sm outline-none"
     >
-      <span className="flex justify-end text-right">{name(g.home_p, g.home_hcp, "home", tos(g, "home"))}</span>
+      <span className="flex min-w-0 items-center justify-end gap-1.5 text-right">
+        {toButton("home", tos(g, "home"))}
+        {name(g.home_p, g.home_hcp, "home")}
+      </span>
       <span className={cn("num text-center text-base font-semibold", cls("home"))}>
         {g.winner ? h : "–"}
         {mark("home")}
@@ -566,8 +638,11 @@ function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night
         {g.winner ? a : "–"}
         {mark("away")}
       </span>
-      {name(g.away_p, g.away_hcp, "away", tos(g, "away"))}
-    </button>
+      <span className="flex min-w-0 items-center gap-1.5">
+        {name(g.away_p, g.away_hcp, "away")}
+        {toButton("away", tos(g, "away"))}
+      </span>
+    </div>
   )
 }
 
