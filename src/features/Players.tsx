@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
+import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { LeagueData } from "@/lib/types"
@@ -123,7 +124,79 @@ export function Players({ data }: { data: LeagueData }) {
         />
       </div>
 
-      <div className="bg-card rounded-2xl border shadow-xs">
+      {/* Phones: one compact card per player, every stat visible with no sideways scrolling. */}
+      <div className="grid gap-2 sm:hidden">
+        <NativeSelect
+          aria-label="Sort players by"
+          value={`${sort.k}:${sort.dir}`}
+          onChange={(e) => {
+            const [k, dir] = e.target.value.split(":")
+            setSort({ k: k as Key, dir: Number(dir) as 1 | -1 })
+          }}
+        >
+          {COLS.flatMap(([k, label]) => {
+            const text = k === "name" ? "Name" : label
+            const first: 1 | -1 = k === "name" || k === "team" ? 1 : -1
+            return [
+              <option key={k + first} value={`${k}:${first}`}>
+                Sort: {text} {first < 0 ? "↓" : "↑"}
+              </option>,
+              <option key={k + -first} value={`${k}:${-first}`}>
+                Sort: {text} {first < 0 ? "↑" : "↓"}
+              </option>,
+            ]
+          })}
+        </NativeSelect>
+        {rows.length === 0 && <p className="text-muted-foreground">No players yet. Add them in Admin.</p>}
+        {rows.map((r) => {
+          const stats: [Key, string, string | number, string?][] = [
+            ["pct", "W%", r.gp ? `${(r.pct * 100).toFixed(1)}` : "–", "font-bold text-foreground"],
+            ["w", "W", r.w, "text-win"],
+            ["l", "L", r.l, "text-loss"],
+            ["gp", "GP", r.gp, r.gp > 0 && r.gp < req.min ? "text-muted-foreground" : ""],
+            ["nights", "Wks", r.nights],
+            ["pts", "Pts", r.pts],
+            ["pa", "Agn", r.pa],
+            ["gmPct", "Gm%", r.gp ? (r.gmPct * 100).toFixed(1) : "–"],
+            ["shut", "10/0", r.shut],
+            ["mvp", "MVP", r.mvp],
+            ["br", "B&R", r.br],
+            ["tr", "TR", r.tr],
+            ["eb", "8OB", r.eb],
+            ["e8", "e8", r.e8],
+            ["s8", "s8", r.s8],
+          ]
+          return (
+            <div key={r.id} className="bg-card rounded-xl border px-3 py-2 shadow-xs">
+              <div className="flex items-start gap-2">
+                <span className="text-muted-foreground num w-6 shrink-0 pt-0.5 text-right text-sm">{rankOf.get(r.id) ?? "–"}</span>
+                <div className="min-w-0 flex-1">
+                  <button className="max-w-full truncate text-left font-semibold underline decoration-border underline-offset-4" onClick={() => setOpen(r.id)}>
+                    {r.name}
+                  </button>
+                  <p className="text-muted-foreground truncate text-xs">{r.team}</p>
+                  {duesBar(r.id)}
+                </div>
+                <span className="num shrink-0 text-right text-sm whitespace-nowrap">
+                  <span className="text-muted-foreground text-[10px]">Hcp </span>
+                  {hcp(r).toFixed(1)}
+                  {arrow(r.id)}
+                </span>
+              </div>
+              <div className="num mt-1.5 grid grid-cols-5 gap-x-1 gap-y-1 text-center">
+                {stats.map(([k, label, v, cls]) => (
+                  <div key={k} className={cn("rounded-md py-0.5", sort.k === k && "bg-muted")}>
+                    <span className={cn("block text-sm leading-tight font-semibold", cls)}>{v}</span>
+                    <span className="text-muted-foreground block text-[10px] leading-tight">{label}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="bg-card hidden rounded-2xl border shadow-xs sm:block">
       <Table>
         <TableHeader>
           <TableRow>
@@ -194,7 +267,7 @@ export function Players({ data }: { data: LeagueData }) {
       <p className="text-muted-foreground mt-3 text-sm">
         Players are ranked by win percentage (#). To be ranked, a player needs {req.pct}% of the season's games: {req.min} of{" "}
         {req.possible} so far ({req.possible / 5} weeks × 5 games). Players below that show a dash and sit under the ranked
-        players. Tap a column to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
+        players. Tap a column (or use the sort menu on a phone) to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, TR is table runs, 8OB is 8 on the
         break, MVP is nights picked as MVP by the other team. A green ↑ or red ↓ next to a handicap is this week's
         suggested handicap from recent games; tap the player to see why. The bar under a name is how much of their season dues
