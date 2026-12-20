@@ -168,3 +168,31 @@
   --background: var(--rail);
   --muted-foreground: oklch(0.92 0.02 85);
 }
+
+/* Round 5 coin flip */
+.coin-stage { perspective: 800px; }
+.coin { position: relative; transform-style: preserve-3d; }
+.coin-face {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 9999px;
+  backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: radial-gradient(circle at 35% 30%, oklch(0.93 0.09 90), oklch(0.74 0.11 80) 55%, oklch(0.58 0.1 70));
+  box-shadow: inset 0 0 0 4px oklch(0.66 0.1 75), inset 0 0 0 7px oklch(0.85 0.09 88), 0 6px 14px rgb(0 0 0 / 0.35);
+  color: oklch(0.38 0.07 65);
+}
+.coin-tails { transform: rotateY(180deg); }
+.coin-toss { animation: coin-toss 1.9s cubic-bezier(0.3, 0, 0.3, 1) both; }
+.coin-spin { animation: coin-spin 1.9s cubic-bezier(0.2, 0.6, 0.35, 1) both; }
+@keyframes coin-toss {
+  0% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-110px) scale(1.15); }
+  85% { transform: translateY(0) scale(1); }
+  92% { transform: translateY(-8px); }
+  100% { transform: translateY(0); }
+}
+@keyframes coin-spin {
+  from { transform: rotateY(0deg); }
+  to { transform: rotateY(var(--coin-end)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .coin-toss, .coin-spin { animation-duration: 0.01s; }
+}

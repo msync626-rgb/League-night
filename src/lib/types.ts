@@ -49,6 +49,10 @@ export interface Night {
   away_lineup: string[]
   r5_first: Side | null
   r5_pending: { side: Side; pid: string } | null
+  /** Round 5 coin flip: the away team's call, how the coin landed, and who won the flip. */
+  r5_call?: "heads" | "tails" | null
+  r5_coin?: "heads" | "tails" | null
+  r5_winner?: Side | null
   status: "live" | "final"
   /** Each team's MVP, picked by the other team. */
   home_mvp: string | null

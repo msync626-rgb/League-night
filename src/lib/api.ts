@@ -65,6 +65,9 @@ export const startNight = (p: { date: string; home: string; away: string; homeLi
   )
 
 export const r5Flip = (night: string) => run<Side>(sb().rpc("r5_flip", { p_night: night }))
+export const r5CoinFlip = (night: string, call: "heads" | "tails") =>
+  run<"heads" | "tails">(sb().rpc("r5_coin_flip", { p_night: night, p_call: call }))
+export const r5Choose = (night: string, first: Side) => run<null>(sb().rpc("r5_choose", { p_night: night, p_first: first }))
 export const r5Put = (night: string, player: string) => run<null>(sb().rpc("r5_put", { p_night: night, p_player: player }))
 export const r5Answer = (night: string, player: string) =>
   run<null>(sb().rpc("r5_answer", { p_night: night, p_player: player }))

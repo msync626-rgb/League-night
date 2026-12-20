@@ -1,10 +1,11 @@
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import type { Game, LeagueData, Night, Side } from "@/lib/types"
 import { gamesOf, other, playerName, roster, teamName } from "@/lib/scoring"
-import { r5Answer, r5Cancel, r5Flip, r5Put } from "@/lib/api"
+import { r5Answer, r5Cancel, r5Choose, r5CoinFlip, r5Put } from "@/lib/api"
+import { Coin } from "./Coin"
 
-/** Round 5: a coin flip decides who puts up first, then the teams take turns. */
+/** Round 5: the home team flips a coin, the away team calls it, and the winner picks who puts up first. Then the teams take turns. */
 export function RoundFive({
   d,
   night,
@@ -18,12 +19,68 @@ export function RoundFive({
 }) {
   const team = (s: Side) => (s === "home" ? night.home_id : night.away_id)
 
+  const [localCoin, setLocalCoin] = useState<"heads" | "tails" | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [rolling, setRolling] = useState(false)
+  const coin = night.r5_coin ?? localCoin
+  const winner = night.r5_winner ?? null
+  const home = teamName(d, night.home_id)
+  const away = teamName(d, night.away_id)
+
+  const flip = async (call: "heads" | "tails") => {
+    setBusy(true)
+    const r = await r5CoinFlip(night.id, call)
+    if (r.ok && r.data) setLocalCoin(r.data)
+    setBusy(false)
+  }
+  const choose = async (first: Side) => {
+    setBusy(true)
+    await r5Choose(night.id, first)
+    setBusy(false)
+  }
+
   if (!night.r5_first) {
+    // The flip is done but the coin is still in the air, or the winner hasn't chosen yet.
+    const call = night.r5_call
     return card(
       [],
-      <div className="grid justify-items-start gap-3 p-4">
-        <p className="text-muted-foreground text-sm">Flip to see which team puts up a player first. Then the teams take turns.</p>
-        <Button onClick={() => r5Flip(night.id)}>Flip the coin</Button>
+      <div className="grid justify-items-center gap-4 p-4 text-center">
+        <Coin result={coin} onPlaying={setRolling} className="mt-2 h-36 items-end" />
+        {!coin ? (
+          <>
+            <p className="text-muted-foreground max-w-sm text-sm">
+              <b className="text-foreground">{home}</b> flips the coin. <b className="text-foreground">{away}</b>, call it in the
+              air.
+            </p>
+            <div className="flex gap-2">
+              <Button disabled={busy} onClick={() => flip("heads")}>
+                Heads
+              </Button>
+              <Button disabled={busy} variant="outline" onClick={() => flip("tails")}>
+                Tails
+              </Button>
+            </div>
+          </>
+        ) : rolling || !winner ? (
+          <p className="text-muted-foreground text-sm">
+            {call ? `${away} called ${call}…` : "Flipping…"}
+          </p>
+        ) : (
+          <>
+            <p className="text-sm">
+              It's <b>{coin}</b>{call ? <>. {away} called {call}</> : null}. <b>{teamName(d, team(winner))}</b> wins the flip!
+            </p>
+            <p className="text-muted-foreground text-sm">{teamName(d, team(winner))}, who puts up first?</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button disabled={busy} onClick={() => choose(winner)}>
+                {teamName(d, team(winner))} puts up first
+              </Button>
+              <Button disabled={busy} variant="outline" onClick={() => choose(other(winner))}>
+                {teamName(d, team(other(winner)))} puts up first
+              </Button>
+            </div>
+          </>
+        )}
       </div>,
     )
   }
@@ -57,7 +114,13 @@ export function RoundFive({
   return card(
     games,
     <div className="grid gap-3 p-4">
-      <p className="text-muted-foreground text-sm">{teamName(d, team(night.r5_first))} won the coin flip and put up first.</p>
+      <p className="text-muted-foreground text-sm">
+        {winner
+          ? `${teamName(d, team(winner))} won the coin flip${night.r5_coin ? ` (${night.r5_coin})` : ""} and chose ${
+              winner === night.r5_first ? "to put up first" : `${teamName(d, team(night.r5_first))} to put up first`
+            }.`
+          : `${teamName(d, team(night.r5_first))} won the coin flip and put up first.`}
+      </p>
       {k < 4 && night.status !== "final" && (
         <div className="bg-accent/15 border-accent/60 grid gap-3 rounded-xl border p-3">
           {pending ? (
