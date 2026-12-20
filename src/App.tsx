@@ -55,7 +55,7 @@ function LeagueApp() {
 
   return (
     <div className="min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
-      <header className="rail-bar bg-rail/95 sticky top-0 z-40 border-b-2 border-primary/60 shadow-md shadow-black/30 backdrop-blur">
+      <header className="rail-bar bg-rail/95 sticky top-0 z-40 border-b-2 border-black/25 shadow-md shadow-black/30 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
           <EightBall className="size-7 shrink-0" />
           <span className="min-w-0 truncate text-[13px] font-bold tracking-wide sm:text-[17px]">INDEPENDENT BILLIARDS LEAGUE</span>
