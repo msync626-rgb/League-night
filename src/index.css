@@ -42,6 +42,7 @@
   --ring: oklch(0.8 0.07 80);
   --felt: oklch(0.34 0.07 160);
   --felt-dark: oklch(0.27 0.06 162);
+  --rail: oklch(0.2 0.012 60);
   --win: oklch(0.53 0.09 162);
   --loss: oklch(0.56 0.11 35);
 }
@@ -75,6 +76,7 @@
     --ring: oklch(0.78 0.07 80);
     --felt: oklch(0.25 0.05 162);
     --felt-dark: oklch(0.2 0.04 162);
+    --rail: oklch(0.15 0.01 60);
     --win: oklch(0.74 0.09 162);
     --loss: oklch(0.72 0.1 35);
   }
@@ -122,6 +124,7 @@
   --color-ring: var(--ring);
   --color-felt: var(--felt);
   --color-felt-dark: var(--felt-dark);
+  --color-rail: var(--rail);
   --color-win: var(--win);
   --color-loss: var(--loss);
   --radius-sm: calc(var(--radius) - 4px);
@@ -158,4 +161,10 @@
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* The top bar is the dark table rail, so it stands apart from the felt. */
+.rail-bar {
+  --background: var(--rail);
+  --muted-foreground: oklch(0.8 0.02 85);
 }
