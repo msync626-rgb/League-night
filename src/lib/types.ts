@@ -53,6 +53,9 @@ export interface Night {
   /** A team short a player: who plays its ghost's games (picked by the other team). */
   home_ghost?: string | null
   away_ghost?: string | null
+  /** The ghost's place in each lineup (0 to 3), so each round's ghost game can be found. */
+  home_ghost_slot?: number | null
+  away_ghost_slot?: number | null
   r5_call?: "heads" | "tails" | null
   r5_coin?: "heads" | "tails" | null
   r5_winner?: Side | null

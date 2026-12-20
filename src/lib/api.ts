@@ -61,6 +61,8 @@ export const startNight = (p: {
   awayLineup: string[]
   homeGhost?: string | null
   awayGhost?: string | null
+  homeGhostSlot?: number | null
+  awayGhostSlot?: number | null
 }) =>
   p.homeGhost || p.awayGhost
     ? run<string>(
@@ -72,6 +74,8 @@ export const startNight = (p: {
           p_away_lineup: p.awayLineup,
           p_home_ghost: p.homeGhost ?? null,
           p_away_ghost: p.awayGhost ?? null,
+          p_home_ghost_slot: p.homeGhost ? p.homeGhostSlot : null,
+          p_away_ghost_slot: p.awayGhost ? p.awayGhostSlot : null,
         }),
       )
     : run<string>(

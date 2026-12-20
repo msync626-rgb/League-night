@@ -448,3 +448,13 @@ export function fmtDate(s: string): string {
     ? s
     : t.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
 }
+
+/** Which sides play a ghost in this game. Rounds 1 to 4 only; in round 5 the ghost's game is put up like any other. */
+export function ghostSides(night: Night, g: Game): Side[] {
+  const out: Side[] = []
+  if (g.round < 1 || g.round > 4) return out
+  if (night.home_ghost && night.home_ghost_slot != null && g.slot === night.home_ghost_slot) out.push("home")
+  if (night.away_ghost && night.away_ghost_slot != null && g.slot === (((night.away_ghost_slot - g.round + 1) % 4) + 4) % 4)
+    out.push("away")
+  return out
+}

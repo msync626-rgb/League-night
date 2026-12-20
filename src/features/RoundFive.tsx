@@ -88,16 +88,21 @@ export function RoundFive({
   const k = games.length
   const turn: Side = k % 2 === 0 ? night.r5_first : other(night.r5_first)
   const pending = night.r5_pending && night.r5_pending.side === turn ? night.r5_pending : null
-  // How many round 5 games each player has played. The player who plays a ghost may play twice.
+  // Each player plays once in round 5. A team with a ghost may have one player play a second game.
   const timesPlayed = (s: Side, id: string) => games.filter((g) => (s === "home" ? g.home_p : g.away_p) === id).length
-  const allowed = (s: Side, id: string) => (id === (s === "home" ? night.home_ghost : night.away_ghost) ? 2 : 1)
+  const canPlay = (s: Side, id: string) => {
+    const t = timesPlayed(s, id)
+    if (t === 0) return true
+    if (t >= 2 || !(s === "home" ? night.home_ghost : night.away_ghost)) return false
+    return !games.some((g) => timesPlayed(s, s === "home" ? g.home_p : g.away_p) >= 2)
+  }
 
   // The team's own players, plus any sub who already played for them tonight.
   const regulars = (s: Side) => {
     const ids = new Set(roster(d, team(s)).map((p) => p.id))
     for (const g of gamesOf(d, night.id)) ids.add(s === "home" ? g.home_p : g.away_p)
     return [...ids]
-      .filter((id) => timesPlayed(s, id) < allowed(s, id) && d.players[id])
+      .filter((id) => canPlay(s, id) && d.players[id])
       .map((id) => d.players[id])
       .sort((a, b) => a.name.localeCompare(b.name))
   }

@@ -7,6 +7,7 @@ import type { Game, LeagueData, Night, Side } from "@/lib/types"
 import {
   fmtDate,
   gamesOf,
+  ghostSides,
   nightResult,
   nightSummary,
   playerName,
@@ -17,7 +18,7 @@ import {
   tos,
   type RoundResult,
 } from "@/lib/scoring"
-import { setMvp, setNightStatus } from "@/lib/api"
+import { setGamePlayer, setMvp, setNightStatus } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { GameDialog } from "./GameDialog"
 import { RoundFive } from "./RoundFive"
@@ -203,6 +204,43 @@ export function Tonight({ league, onSetup, onAdmin }: { league: LeagueApi; onSet
   )
 }
 
+/* ---------- Ghost: the other team picks who plays the ghost's game this round ---------- */
+
+function GhostPicker({ d, night, games, g, side }: { d: LeagueData; night: Night; games: Game[]; g: Game; side: Side }) {
+  const [busy, setBusy] = useState(false)
+  const pid = (x: Game) => (side === "home" ? x.home_p : x.away_p)
+  // The short team's players this round (subs included).
+  const ids = [...new Set(games.map(pid))]
+  const short = teamName(d, side === "home" ? night.home_id : night.away_id)
+  const picker = teamName(d, side === "home" ? night.away_id : night.home_id)
+  return (
+    <div className="bg-accent/15 border-accent/60 m-3 grid gap-2 rounded-xl border p-3">
+      <p className="text-sm">
+        <b>{picker}</b>, pick who plays {short}'s ghost game this round.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {ids.map((id) => (
+          <Button
+            key={id}
+            size="sm"
+            disabled={busy}
+            variant={pid(g) === id ? "default" : "outline"}
+            aria-pressed={pid(g) === id}
+            onClick={async () => {
+              if (pid(g) === id) return
+              setBusy(true)
+              await setGamePlayer(g.id, side, id)
+              setBusy(false)
+            }}
+          >
+            {playerName(d, id)} <span className="font-normal opacity-70">{Number(d.players[id]?.handicap ?? 0).toFixed(1)}</span>
+          </Button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /* ---------- One round, laid out like the paper sheet ---------- */
 
 function RoundCard({
@@ -250,6 +288,12 @@ function RoundCard({
       {games.map((g) => (
         <GameRow key={g.id} g={g} d={d} night={night} onOpen={() => onOpen(g.id)} />
       ))}
+
+      {games.flatMap((g) =>
+        g.winner || night.status === "final"
+          ? []
+          : ghostSides(night, g).map((side) => <GhostPicker key={g.id + side} d={d} night={night} games={games} g={g} side={side} />),
+      )}
 
       {rr && rr.games > 0 && (
         <div className="num text-sm">
@@ -309,6 +353,7 @@ function Row({ label, left, right, a, b, muted }: { label: string; left?: string
 
 function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night; onOpen: () => void }) {
   const [h, a] = points(g)
+  const ghosts = ghostSides(night, g)
   const sub = (pid: string, side: Side) => {
     const p = d.players[pid]
     return !!p && p.team_id !== (side === "home" ? night.home_id : night.away_id)
@@ -328,6 +373,7 @@ function GameRow({ g, d, night, onOpen }: { g: Game; d: LeagueData; night: Night
   const name = (pid: string, hcp: number, side: Side, to: number) => (
     <span className={cn("flex min-w-0 items-center gap-1", side === "away" && "justify-start")}>
       <span className="truncate">
+        {ghosts.includes(side) && <span className="text-muted-foreground text-xs">Ghost · </span>}
         {sub(pid, side) && <span className="text-muted-foreground text-xs">Sub · </span>}
         {playerName(d, pid)}
         <span className="text-muted-foreground"> ({Number(hcp).toFixed(1)})</span>

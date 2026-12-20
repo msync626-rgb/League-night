@@ -142,6 +142,8 @@ function StartNight({
       awayLineup: al.map((x) => (x === GHOST ? awayGhost! : x)),
       homeGhost,
       awayGhost,
+      homeGhostSlot: hl.indexOf(GHOST),
+      awayGhostSlot: al.indexOf(GHOST),
     })
     setBusy(false)
     if (r.ok) {
@@ -185,7 +187,7 @@ function StartNight({
         ))}
         {hasGhost && (
           <div className="bg-accent/15 border-accent/60 grid gap-1.5 rounded-xl border p-3">
-            <Label htmlFor={`${side}-ghost`}>{otherTeam} picks who plays the ghost</Label>
+            <Label htmlFor={`${side}-ghost`}>{otherTeam} picks who plays the ghost in round 1</Label>
             <NativeSelect id={`${side}-ghost`} value={others.includes(ghostBy) ? ghostBy : ""} onChange={(e) => setGhostBy(e.target.value)}>
               <option value="">Pick a player</option>
               {others.map((id) => (
@@ -195,7 +197,8 @@ function StartNight({
               ))}
             </NativeSelect>
             <small className="text-muted-foreground">
-              That player also plays the ghost's games at their own handicap. The games count in their stats and dues.
+              {otherTeam} can pick a different player for the ghost each round, on the Tonight screen. Ghost games use that
+              player's handicap and count in their stats and dues.
             </small>
           </div>
         )}
