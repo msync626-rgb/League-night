@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react"
-import { Banknote, CalendarDays, CircleDot, ListOrdered, LockKeyhole, Users } from "lucide-react"
+import { Banknote, CalendarDays, CircleDot, ListOrdered, LockKeyhole, Trophy, Users } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { EightBall } from "@/components/EightBall"
 import { configured } from "@/lib/supabase"
@@ -8,6 +8,7 @@ import { Tonight } from "@/features/Tonight"
 import { Standings } from "@/features/Standings"
 import { Players } from "@/features/Players"
 import { Admin, StartPage } from "@/features/Setup"
+import { Bracket } from "@/features/Bracket"
 import { Schedule } from "@/features/Schedule"
 import { NotConfigured } from "@/features/NotConfigured"
 import { Dues } from "@/features/Dues"
@@ -17,6 +18,7 @@ const TABS = [
   { id: "tonight", label: "Tonight", icon: CircleDot },
   { id: "schedule", label: "Schedule", icon: CalendarDays },
   { id: "standings", label: "Standings", icon: ListOrdered },
+  { id: "lcq", label: "LCQ", icon: Trophy },
   { id: "players", label: "Players", icon: Users },
   { id: "dues", label: "Dues", icon: Banknote },
   { id: "admin", label: "Admin", icon: LockKeyhole },
@@ -100,6 +102,7 @@ function LeagueApp() {
       )}
       {tab === "standings" && <Standings data={league.data} />}
       {tab === "players" && <Players data={league.data} />}
+      {tab === "lcq" && <Bracket data={league.data} />}
       {tab === "start" && (
         <StartPage
           league={league}
@@ -118,7 +121,7 @@ function LeagueApp() {
         aria-label="Main"
         className="bg-background/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-6">
+        <div className="mx-auto grid max-w-lg grid-cols-7">
           {TABS.map((t) => {
             const Icon = t.icon
             const on = tab === t.id || (tab === "start" && t.id === "tonight")
@@ -128,7 +131,7 @@ function LeagueApp() {
                 onClick={() => go(t.id)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex h-16 flex-col items-center justify-center gap-1 text-[10.5px] font-medium",
+                  "flex h-16 min-w-0 flex-col items-center justify-center gap-1 text-[10px] font-medium",
                   on ? "text-primary" : "text-muted-foreground",
                 )}
               >

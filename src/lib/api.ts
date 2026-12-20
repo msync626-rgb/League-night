@@ -145,3 +145,18 @@ export const setSeasonFee = (pin: string, season: string, player: string, amount
     sb().rpc("admin_set_season_fee", { p_pin: pin, p_season: season, p_player: player, p_amount: amount, p_paid: paid }),
   )
 export const deleteNight = (pin: string, id: string) => run<null>(sb().rpc("admin_delete_night", { p_pin: pin, p_id: id }))
+
+/* ---------- Last chance qualifier ---------- */
+
+export interface LcqRow {
+  season: string
+  seeds: string[]
+  winners: Record<string, string>
+  updated_at: string
+}
+
+export const getLcq = (season: string) => run<LcqRow | null>(sb().from("lcq").select("*").eq("season", season).maybeSingle())
+
+/** Lock the seeds and save winners. Pass null seeds to clear the bracket. Needs the league PIN. */
+export const setLcq = (pin: string, season: string, seeds: string[] | null, winners: Record<string, string>) =>
+  run<LcqRow | null>(sb().rpc("admin_set_lcq", { p_pin: pin, p_season: season, p_seeds: seeds, p_winners: winners }))
