@@ -27,12 +27,18 @@ const readPin = () => {
 
 type Prefill = { home: string; away: string; date: string } | null
 
-/** Starting a night is open to everyone. */
+/** Starting a night is open to everyone, but only for a match on the schedule: the teams come from the schedule and can't be changed. */
 export function StartPage({ league, onStarted, prefill }: { league: LeagueApi; onStarted: () => void; prefill?: Prefill }) {
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
       <h2 className="font-display text-3xl sm:text-4xl">Start a night</h2>
-      <StartNight d={league.data} onStarted={onStarted} refresh={league.refresh} prefill={prefill ?? null} />
+      {prefill ? (
+        <StartNight d={league.data} onStarted={onStarted} refresh={league.refresh} prefill={prefill} />
+      ) : (
+        <p className="text-muted-foreground max-w-prose">
+          Nights are started from the schedule. Open Tonight or Schedule and tap Start night on this week's match.
+        </p>
+      )}
     </main>
   )
 }
@@ -224,7 +230,7 @@ function StartNight({
           <span className="hidden sm:block" />
           <div className="grid gap-1.5">
             <Label htmlFor="n-home">Home team</Label>
-            <NativeSelect id="n-home" value={home} onChange={(e) => setHome(e.target.value)}>
+            <NativeSelect id="n-home" value={home} disabled={!!prefill} onChange={(e) => setHome(e.target.value)}>
               <option value="">Pick a team</option>
               {teams.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -235,7 +241,7 @@ function StartNight({
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="n-away">Away team</Label>
-            <NativeSelect id="n-away" value={away} onChange={(e) => setAway(e.target.value)}>
+            <NativeSelect id="n-away" value={away} disabled={!!prefill} onChange={(e) => setAway(e.target.value)}>
               <option value="">Pick a team</option>
               {teams.map((t) => (
                 <option key={t.id} value={t.id}>

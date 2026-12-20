@@ -33,12 +33,10 @@ type StartPrefill = { home: string; away: string; date: string }
 
 export function Tonight({
   league,
-  onSetup,
   onAdmin,
   onStart,
 }: {
   league: LeagueApi
-  onSetup: () => void
   onAdmin: () => void
   onStart?: (p: StartPrefill) => void
 }) {
@@ -50,7 +48,8 @@ export function Tonight({
 
   const night: Night | undefined = (picked && d.nights[picked]) || undefined
 
-  if (!night && nights.length > 0) {
+  const hasSchedule = Object.values(d.schedule).some((r) => r.away_id)
+  if (!night && (nights.length > 0 || hasSchedule)) {
     return (
       <Scoreboard
         d={d}
@@ -58,7 +57,6 @@ export function Tonight({
           setPicked(id)
           window.scrollTo({ top: 0 })
         }}
-        onSetup={onSetup}
         onStart={onStart}
       />
     )
@@ -70,12 +68,10 @@ export function Tonight({
       <div className="mx-auto grid max-w-5xl justify-items-start gap-3 px-4 py-14">
         <h2 className="font-display text-3xl">No nights yet</h2>
         <p className="text-muted-foreground max-w-prose">
-          Add your teams and players in Admin, then start a night. Everyone with the link sees scores the moment they're tapped in.
+          Add your teams, players and the season schedule in Admin. Each week's matches can then be started from here, and everyone
+          with the link sees scores the moment they're tapped in.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button size="lg" onClick={onSetup}>
-            Start a night
-          </Button>
           <Button size="lg" variant="outline" onClick={onAdmin}>
             Go to Admin
           </Button>
@@ -117,9 +113,6 @@ export function Tonight({
             </option>
           ))}
         </NativeSelect>
-        <Button variant="outline" onClick={onSetup}>
-          New night
-        </Button>
       </div>
 
       {/* Match summary */}
@@ -256,12 +249,10 @@ function weekStart(s: string): string {
 function Scoreboard({
   d,
   onOpen,
-  onSetup,
   onStart,
 }: {
   d: LeagueData
   onOpen: (nightId: string) => void
-  onSetup: () => void
   onStart?: (p: StartPrefill) => void
 }) {
   const all = sortedNights(d)
@@ -288,9 +279,6 @@ function Scoreboard({
             {live ? `${live} match${live === 1 ? "" : "es"} live · ` : ""}Scores update on their own. Tap a match for the full score sheet.
           </p>
         </div>
-        <Button variant="outline" onClick={onSetup}>
-          New night
-        </Button>
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">

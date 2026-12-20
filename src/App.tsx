@@ -81,7 +81,6 @@ function LeagueApp() {
       {tab === "tonight" && (
         <Tonight
           league={league}
-          onSetup={() => go("start")}
           onAdmin={() => go("admin")}
           onStart={(p) => {
             setPrefill(p)
