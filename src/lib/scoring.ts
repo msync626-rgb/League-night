@@ -458,3 +458,60 @@ export function ghostSides(night: Night, g: Game): Side[] {
     out.push("away")
   return out
 }
+
+export interface LastGameNeed {
+  side: Side
+  /** The player in the last game for this side. */
+  player: string
+  /** Plain words: what this player needs to take the round. */
+  text: string
+  /** The round is already won (locked) or can't be won by this side. */
+  state: "locked" | "open" | "out"
+}
+
+/**
+ * At the last game of a round (3 of 4 scored), what each player in that game needs for their team to win the round.
+ * Uses the round total so far (balls + handicap + 8-on-break bonuses). The winner of a game gets 10, the loser 0 to 7,
+ * and an 8 on the break adds the league's bonus to the winner.
+ */
+export function lastGameNeeds(d: LeagueData, games: Game[], rr: RoundResult): LastGameNeed[] | null {
+  if (rr.games !== 4 || rr.scored !== 3) return null
+  const g = games.find((x) => x.round === rr.round && !x.winner)
+  if (!g) return null
+  const eb = num(d.league?.eb_bonus ?? 3)
+  const r1 = (x: number) => Math.round(x * 10) / 10
+  const balls = (n: number) => `${n} ball${n === 1 ? "" : "s"}`
+  return (["home", "away"] as Side[]).map((side) => {
+    const i = side === "home" ? 0 : 1
+    const me = rr.total[i]
+    const op = rr.total[1 - i]
+    const player = side === "home" ? g.home_p : g.away_p
+    const opp = playerName(d, side === "home" ? g.away_p : g.home_p).split(" ")[0]
+    // Ahead by more than the other side can make up, even with an 8 on the break.
+    if (me > op + 10 + eb) return { side, player, text: "Round's locked up, win or lose.", state: "locked" as const }
+
+    // If this player wins, the other one keeps k balls (0 to 7). Round is won while op + k < me + 10.
+    const w = r1(me + 10 - op)
+    // If this player loses with k balls, the round is won while me + k > op + 10.
+    const l = r1(op + 10 - me)
+    const parts: string[] = []
+    let state: LastGameNeed["state"] = "open"
+    if (w > 7) parts.push("A win takes the round")
+    else if (w > 0) {
+      const maxK = Math.ceil(w) - 1
+      parts.push(maxK === 0 ? `Needs to win 10–0` : `Needs a win holding ${opp} to ${balls(maxK)} or fewer`)
+      if (Number.isInteger(w)) parts[0] += ` (${w} ties it)`
+    } else if (me + 10 + eb > op) parts.push("Only an 8 on the break wins the round")
+    else {
+      state = "out"
+      parts.push(w === 0 ? "Best they can do is a win to tie the round" : "Can't win the round")
+    }
+    if (l < 0) parts.push(me > op + 10 ? "losing still wins it unless it's an 8 on the break" : "losing still wins it")
+    else {
+      const minK = Math.floor(l) + 1
+      if (minK <= 7) parts.push(`or lose with ${balls(minK)} or more`)
+      else if (l === 7 && state !== "out") parts.push("or lose with 7 balls to tie")
+    }
+    return { side, player, text: parts.join(", ") + ".", state }
+  })
+}

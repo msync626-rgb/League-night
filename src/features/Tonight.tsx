@@ -8,6 +8,7 @@ import {
   fmtDate,
   gamesOf,
   ghostSides,
+  lastGameNeeds,
   nightResult,
   nightSummary,
   playerName,
@@ -482,6 +483,8 @@ function RoundCard({
           : ghostSides(night, g).map((side) => <GhostPicker key={g.id + side} d={d} night={night} games={games} g={g} side={side} />),
       )}
 
+      {rr && night.status !== "final" && <LastGame d={d} night={night} games={games} rr={rr} />}
+
       {rr && rr.games > 0 && (
         <div className="num text-sm">
           <Row muted left={fmt(rr.hcp[0])} right={fmt(rr.hcp[1])} label="Team handicap" />
@@ -514,6 +517,25 @@ function RoundCard({
       )}
       {children}
     </section>
+  )
+}
+
+/** At the round's last game: what each player needs for their team to take the round. */
+function LastGame({ d, night, games, rr }: { d: LeagueData; night: Night; games: Game[]; rr: RoundResult }) {
+  const needs = lastGameNeeds(d, games, rr)
+  if (!needs) return null
+  return (
+    <div className="bg-accent/15 border-accent/60 m-3 grid gap-2 rounded-xl border p-3">
+      <p className="text-xs font-semibold tracking-wide uppercase">Last game · to win the round</p>
+      {needs.map((n) => (
+        <p key={n.side} className="text-sm">
+          <b>{playerName(d, n.player)}</b>
+          <span className="text-muted-foreground"> ({teamName(d, n.side === "home" ? night.home_id : night.away_id)})</span>
+          {": "}
+          <span className={cn(n.state === "locked" && "text-win font-semibold", n.state === "out" && "text-loss")}>{n.text}</span>
+        </p>
+      ))}
+    </div>
   )
 }
 
