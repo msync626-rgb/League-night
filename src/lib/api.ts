@@ -53,16 +53,36 @@ export const setMvp = (night: string, side: Side, player: string | null) =>
       .single(),
   )
 
-export const startNight = (p: { date: string; home: string; away: string; homeLineup: string[]; awayLineup: string[] }) =>
-  run<string>(
-    sb().rpc("start_night", {
-      p_date: p.date,
-      p_home: p.home,
-      p_away: p.away,
-      p_home_lineup: p.homeLineup,
-      p_away_lineup: p.awayLineup,
-    }),
-  )
+export const startNight = (p: {
+  date: string
+  home: string
+  away: string
+  homeLineup: string[]
+  awayLineup: string[]
+  homeGhost?: string | null
+  awayGhost?: string | null
+}) =>
+  p.homeGhost || p.awayGhost
+    ? run<string>(
+        sb().rpc("start_night_ghost", {
+          p_date: p.date,
+          p_home: p.home,
+          p_away: p.away,
+          p_home_lineup: p.homeLineup,
+          p_away_lineup: p.awayLineup,
+          p_home_ghost: p.homeGhost ?? null,
+          p_away_ghost: p.awayGhost ?? null,
+        }),
+      )
+    : run<string>(
+        sb().rpc("start_night", {
+          p_date: p.date,
+          p_home: p.home,
+          p_away: p.away,
+          p_home_lineup: p.homeLineup,
+          p_away_lineup: p.awayLineup,
+        }),
+      )
 
 export const r5Flip = (night: string) => run<Side>(sb().rpc("r5_flip", { p_night: night }))
 export const r5CoinFlip = (night: string, call: "heads" | "tails") =>

@@ -50,6 +50,9 @@ export interface Night {
   r5_first: Side | null
   r5_pending: { side: Side; pid: string } | null
   /** Round 5 coin flip: the away team's call, how the coin landed, and who won the flip. */
+  /** A team short a player: who plays its ghost's games (picked by the other team). */
+  home_ghost?: string | null
+  away_ghost?: string | null
   r5_call?: "heads" | "tails" | null
   r5_coin?: "heads" | "tails" | null
   r5_winner?: Side | null

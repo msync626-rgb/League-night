@@ -15,6 +15,8 @@ import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
 import { Dues } from "./Dues"
 
 const PIN_KEY = "league-night-pin"
+/** A lineup slot for a missing player. The other team picks who plays the ghost's games. */
+const GHOST = "__ghost__"
 const readPin = () => {
   try {
     return localStorage.getItem(PIN_KEY) ?? ""
@@ -98,6 +100,8 @@ function StartNight({
   }, [prefill])
   const [hl, setHl] = useState<string[]>(["", "", "", ""])
   const [al, setAl] = useState<string[]>(["", "", "", ""])
+  const [hg, setHg] = useState("")
+  const [ag, setAg] = useState("")
   const [err, setErr] = useState("")
   const [busy, setBusy] = useState(false)
 
@@ -111,11 +115,11 @@ function StartNight({
   const homeRoster = roster(d, home)
   const awayRoster = roster(d, away)
   useEffect(() => {
-    setHl((cur) => cur.map((x) => (homeRoster.some((p) => p.id === x) ? x : "")))
+    setHl((cur) => cur.map((x) => (x === GHOST || homeRoster.some((p) => p.id === x) ? x : "")))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [home, homeRoster.length])
   useEffect(() => {
-    setAl((cur) => cur.map((x) => (awayRoster.some((p) => p.id === x) ? x : "")))
+    setAl((cur) => cur.map((x) => (x === GHOST || awayRoster.some((p) => p.id === x) ? x : "")))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [away, awayRoster.length])
 
@@ -123,11 +127,22 @@ function StartNight({
     e.preventDefault()
     if (!home || !away) return setErr("Pick both teams.")
     if (home === away) return setErr("Pick two different teams.")
-    if (hl.some((x) => !x) || al.some((x) => !x)) return setErr("Each lineup needs 4 players.")
+    if (hl.some((x) => !x) || al.some((x) => !x)) return setErr("Each lineup needs 4 players, or a ghost.")
     if (new Set(hl).size < 4 || new Set(al).size < 4) return setErr("A player is listed twice in one lineup.")
+    const homeGhost = hl.includes(GHOST) ? (hl.includes(hg) ? hg : "") : null
+    const awayGhost = al.includes(GHOST) ? (al.includes(ag) ? ag : "") : null
+    if (homeGhost === "" || awayGhost === "") return setErr("Pick which player plays the ghost.")
     setErr("")
     setBusy(true)
-    const r = await api.startNight({ date, home, away, homeLineup: hl, awayLineup: al })
+    const r = await api.startNight({
+      date,
+      home,
+      away,
+      homeLineup: hl.map((x) => (x === GHOST ? homeGhost! : x)),
+      awayLineup: al.map((x) => (x === GHOST ? awayGhost! : x)),
+      homeGhost,
+      awayGhost,
+    })
     setBusy(false)
     if (r.ok) {
       toast.success(`Night started: ${teamName(d, home)} vs ${teamName(d, away)}`)
@@ -140,7 +155,12 @@ function StartNight({
     const list = side === "home" ? homeRoster : awayRoster
     const value = side === "home" ? hl : al
     const setter = side === "home" ? setHl : setAl
-    const total = value.reduce((t, id) => t + Number(d.players[id]?.handicap ?? 0), 0)
+    const ghostBy = side === "home" ? hg : ag
+    const setGhostBy = side === "home" ? setHg : setAg
+    const hasGhost = value.includes(GHOST)
+    const others = value.filter((x) => x && x !== GHOST)
+    const total = value.reduce((t, id) => t + Number(d.players[id === GHOST ? ghostBy : id]?.handicap ?? 0), 0)
+    const otherTeam = teamName(d, side === "home" ? away : home)
     return (
       <div className="grid gap-2">
         <p className="font-semibold">
@@ -160,8 +180,25 @@ function StartNight({
                 {p.name} ({Number(p.handicap).toFixed(1)})
               </option>
             ))}
+            {(!hasGhost || value[i] === GHOST) && <option value={GHOST}>Ghost (short a player)</option>}
           </NativeSelect>
         ))}
+        {hasGhost && (
+          <div className="bg-accent/15 border-accent/60 grid gap-1.5 rounded-xl border p-3">
+            <Label htmlFor={`${side}-ghost`}>{otherTeam} picks who plays the ghost</Label>
+            <NativeSelect id={`${side}-ghost`} value={others.includes(ghostBy) ? ghostBy : ""} onChange={(e) => setGhostBy(e.target.value)}>
+              <option value="">Pick a player</option>
+              {others.map((id) => (
+                <option key={id} value={id}>
+                  {d.players[id]?.name} ({Number(d.players[id]?.handicap ?? 0).toFixed(1)})
+                </option>
+              ))}
+            </NativeSelect>
+            <small className="text-muted-foreground">
+              That player also plays the ghost's games at their own handicap. The games count in their stats and dues.
+            </small>
+          </div>
+        )}
       </div>
     )
   }
