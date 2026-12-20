@@ -78,7 +78,17 @@ function LeagueApp() {
         </div>
       </header>
 
-      {tab === "tonight" && <Tonight league={league} onSetup={() => go("start")} onAdmin={() => go("admin")} />}
+      {tab === "tonight" && (
+        <Tonight
+          league={league}
+          onSetup={() => go("start")}
+          onAdmin={() => go("admin")}
+          onStart={(p) => {
+            setPrefill(p)
+            go("start")
+          }}
+        />
+      )}
       {tab === "schedule" && (
         <Schedule
           data={league.data}

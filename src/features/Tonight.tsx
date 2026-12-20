@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { Award, Timer, UserRoundPlus } from "lucide-react"
+import { Award, ChevronLeft, ChevronRight, Timer, UserRoundPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueApi } from "@/hooks/useLeague"
@@ -15,6 +15,7 @@ import {
   sortedNights,
   teamName,
   timeoutsLeft,
+  today,
   tos,
   type RoundResult,
 } from "@/lib/scoring"
@@ -27,15 +28,40 @@ import { TimeoutClock } from "./TimeoutClock"
 
 export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
-export function Tonight({ league, onSetup, onAdmin }: { league: LeagueApi; onSetup: () => void; onAdmin: () => void }) {
+type StartPrefill = { home: string; away: string; date: string }
+
+export function Tonight({
+  league,
+  onSetup,
+  onAdmin,
+  onStart,
+}: {
+  league: LeagueApi
+  onSetup: () => void
+  onAdmin: () => void
+  onStart?: (p: StartPrefill) => void
+}) {
   const d = league.data
   const nights = useMemo(() => sortedNights(d), [d])
   const [picked, setPicked] = useState<string | null>(null)
   const [openGame, setOpenGame] = useState<string | null>(null)
   const [subRound, setSubRound] = useState<number | null>(null)
 
-  const night: Night | undefined =
-    (picked && d.nights[picked]) || nights.find((n) => n.status !== "final") || nights[0]
+  const night: Night | undefined = (picked && d.nights[picked]) || undefined
+
+  if (!night && nights.length > 0) {
+    return (
+      <Scoreboard
+        d={d}
+        onOpen={(id) => {
+          setPicked(id)
+          window.scrollTo({ top: 0 })
+        }}
+        onSetup={onSetup}
+        onStart={onStart}
+      />
+    )
+  }
 
   if (!night) {
     if (!league.loaded) return <p className="text-muted-foreground mx-auto max-w-5xl px-4 py-10">Loading the league…</p>
@@ -69,6 +95,9 @@ export function Tonight({ league, onSetup, onAdmin }: { league: LeagueApi; onSet
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-4">
       <div className="flex flex-wrap items-center gap-2">
+        <Button variant="ghost" className="-ml-2" onClick={() => setPicked(null)}>
+          <ChevronLeft /> All scores
+        </Button>
         <NativeSelect
           aria-label="Pick a night"
           className="min-w-0 flex-1 basis-64"
@@ -201,6 +230,143 @@ export function Tonight({ league, onSetup, onAdmin }: { league: LeagueApi; onSet
         onSaved={(g) => league.put("games", g as unknown as { id: string })}
       />
     </main>
+  )
+}
+
+/* ---------- This week's live scores ---------- */
+
+/** Monday of the week a yyyy-mm-dd date falls in, as yyyy-mm-dd. */
+function weekStart(s: string): string {
+  const [y, m, dd] = s.split("-").map(Number)
+  const t = new Date(y, m - 1, dd)
+  t.setDate(t.getDate() - ((t.getDay() + 6) % 7))
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, "0")}-${String(t.getDate()).padStart(2, "0")}`
+}
+
+function Scoreboard({
+  d,
+  onOpen,
+  onSetup,
+  onStart,
+}: {
+  d: LeagueData
+  onOpen: (nightId: string) => void
+  onSetup: () => void
+  onStart?: (p: StartPrefill) => void
+}) {
+  const all = sortedNights(d)
+  const thisWeek = weekStart(today())
+  const hasThisWeek = all.some((n) => weekStart(n.date) === thisWeek)
+  // This week's matches. If none have started this week, show the most recent week that has scores.
+  const week = hasThisWeek ? thisWeek : weekStart(all[0]?.date ?? today())
+  const upcomingAny = Object.values(d.schedule).some((r) => r.away_id && weekStart(r.date) === thisWeek)
+  const nights = all
+    .filter((n) => weekStart(n.date) === week && (hasThisWeek || !upcomingAny))
+    .sort((a, b) => Number(a.status === "final") - Number(b.status === "final") || a.date.localeCompare(b.date))
+  const upcoming = Object.values(d.schedule)
+    .filter((r) => r.away_id && r.season === (d.league?.season ?? r.season) && weekStart(r.date) === thisWeek)
+    .filter((r) => !nights.some((n) => n.home_id === r.home_id && n.away_id === r.away_id))
+    .sort((a, b) => a.date.localeCompare(b.date) || teamName(d, a.home_id).localeCompare(teamName(d, b.home_id)))
+  const live = nights.filter((n) => n.status !== "final").length
+
+  return (
+    <main className="mx-auto grid max-w-5xl gap-4 px-4 py-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h2 className="font-display text-3xl sm:text-4xl">{hasThisWeek || upcoming.length ? "This week" : "Last league night"}</h2>
+          <p className="text-muted-foreground text-sm">
+            {live ? `${live} match${live === 1 ? "" : "es"} live · ` : ""}Scores update on their own. Tap a match for the full score sheet.
+          </p>
+        </div>
+        <Button variant="outline" onClick={onSetup}>
+          New night
+        </Button>
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {nights.map((n) => (
+          <MatchTile key={n.id} d={d} night={n} onOpen={() => onOpen(n.id)} />
+        ))}
+        {upcoming.map((r) => (
+          <section key={r.id} className="bg-card grid gap-3 rounded-2xl border p-4 shadow-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-muted-foreground text-xs font-semibold">{fmtDate(r.date)}</span>
+              <span className="bg-muted text-muted-foreground rounded-full px-2.5 py-0.5 text-xs font-semibold">Not started</span>
+            </div>
+            <p className="font-semibold">
+              {teamName(d, r.away_id)} <span className="text-muted-foreground font-medium">@</span> {teamName(d, r.home_id)}
+            </p>
+            {onStart && (
+              <div>
+                <Button size="sm" variant="outline" onClick={() => onStart({ home: r.home_id, away: r.away_id!, date: r.date })}>
+                  Start night
+                </Button>
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+    </main>
+  )
+}
+
+function MatchTile({ d, night, onOpen }: { d: LeagueData; night: Night; onOpen: () => void }) {
+  const games = gamesOf(d, night.id)
+  const result = nightResult(d, night.id)
+  const done = games.filter((g) => g.winner).length
+  const final = night.status === "final"
+  const round = [1, 2, 3, 4, 5].find((r) => {
+    const rg = games.filter((g) => g.round === r)
+    return rg.length < 4 || rg.some((g) => !g.winner)
+  })
+  const rows = [
+    { name: teamName(d, night.away_id), i: 1 as const },
+    { name: teamName(d, night.home_id), i: 0 as const },
+  ]
+  const lead = (i: 0 | 1) => result.roundPts[i] > result.roundPts[1 - i]
+  return (
+    <button
+      onClick={onOpen}
+      className="bg-card text-card-foreground hover:border-primary/60 grid gap-3 rounded-2xl border p-4 text-left shadow-xs transition-colors"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-muted-foreground text-xs font-semibold">
+          {fmtDate(night.date)}
+          {!final && round ? ` · Round ${round}` : ""}
+        </span>
+        <span
+          className={cn(
+            "flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+            final ? "bg-muted text-muted-foreground" : "bg-win/15 text-win",
+          )}
+        >
+          {!final && <span className="bg-win size-1.5 animate-pulse rounded-full" />}
+          {final ? "Final" : `Live · ${done} of 20`}
+        </span>
+      </div>
+      <div className="num grid gap-1.5">
+        <div className="text-muted-foreground grid grid-cols-[minmax(0,1fr)_3rem_3.5rem] text-[11px]">
+          <span />
+          <span className="text-right">Pts</span>
+          <span className="text-right">Balls</span>
+        </div>
+        {rows.map(({ name, i }) => (
+          <div key={i} className="grid grid-cols-[minmax(0,1fr)_3rem_3.5rem] items-center">
+            <span className="truncate font-semibold">
+              {name}
+              {i === 0 && <span className="text-muted-foreground text-xs font-normal"> · home</span>}
+            </span>
+            <span className={cn("text-right text-2xl font-bold", lead(i) ? "text-win" : lead(i === 0 ? 1 : 0) ? "text-loss" : "")}>
+              {fmt(result.roundPts[i])}
+            </span>
+            <span className="text-muted-foreground text-right">{fmt(result.balls[i])}</span>
+          </div>
+        ))}
+      </div>
+      <span className="text-muted-foreground flex items-center gap-1 text-xs">
+        Score sheet <ChevronRight className="size-3.5" />
+      </span>
+    </button>
   )
 }
 
