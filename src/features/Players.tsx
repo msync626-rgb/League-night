@@ -5,7 +5,7 @@ import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { LeagueData } from "@/lib/types"
-import { fmtDate, playerName, playerStats, type PlayerRow } from "@/lib/scoring"
+import { fmtDate, playerName, playerStats, rankingMinimum, type PlayerRow } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
 import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
 import { money, seasonDues } from "@/lib/dues"
@@ -41,6 +41,8 @@ export function Players({ data }: { data: LeagueData }) {
   const [open, setOpen] = useState<string | null>(null)
 
   const all = useMemo(() => playerStats(data, scope), [data, scope])
+  const req = useMemo(() => rankingMinimum(data, scope), [data, scope])
+  const qualified = (r: PlayerRow) => r.gp > 0 && r.gp >= req.min
   const hcp = (r: PlayerRow) => Number(data.players[r.id]?.handicap ?? 0)
   const sugg = useMemo(() => handicapSuggestions(data), [data])
   const dues = useMemo(() => new Map(seasonDues(data).players.map((b) => [b.id, b])), [data])
@@ -87,14 +89,17 @@ export function Players({ data }: { data: LeagueData }) {
       const x = val(a)
       const y = val(b)
       const c = typeof x === "string" ? x.localeCompare(String(y)) : (x as number) - (y as number)
+      // By win %: players with enough games come first, whichever way it's sorted.
+      if (sort.k === "pct" && qualified(a) !== qualified(b)) return qualified(a) ? -1 : 1
       // Ties: more wins, then more games played, rank higher.
       return c * sort.dir || b.w - a.w || b.gp - a.gp || a.name.localeCompare(b.name)
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, q, sort])
+  }, [all, q, sort, req.min])
 
-  // Player standings: everyone gets a place, ranked by win percentage (ties: more wins, then more games).
-  const ranked = [...all].sort((a, b) => b.pct - a.pct || b.w - a.w || b.gp - a.gp || a.name.localeCompare(b.name))
+  // Player standings: everyone gets a place. Players with enough games come first, then the rest,
+  // each by win percentage (ties: more wins, then more games).
+  const ranked = [...all].sort((a, b) => Number(qualified(b)) - Number(qualified(a)) || b.pct - a.pct || b.w - a.w || b.gp - a.gp || a.name.localeCompare(b.name))
   const rankOf = new Map(ranked.map((r, i) => [r.id, i + 1]))
   const lead = ranked[0]?.gp ? ranked[0] : undefined
   const detail = open ? all.find((r) => r.id === open) : undefined
@@ -149,7 +154,7 @@ export function Players({ data }: { data: LeagueData }) {
             ["pct", "W%", r.gp ? `${(r.pct * 100).toFixed(1)}` : "–", "font-bold text-foreground"],
             ["w", "W", r.w, "text-win"],
             ["l", "L", r.l, "text-loss"],
-            ["gp", "GP", r.gp],
+            ["gp", "GP", r.gp, r.gp < req.min ? "text-muted-foreground" : ""],
             ["nights", "Wks", r.nights],
             ["pts", "Pts", r.pts],
             ["pa", "Agn", r.pa],
@@ -238,7 +243,7 @@ export function Players({ data }: { data: LeagueData }) {
                   {arrow(r.id)}
                 </TableCell>
                 <TableCell className="text-right">{r.nights}</TableCell>
-                <TableCell className="text-right">{r.gp}</TableCell>
+                <TableCell className={cn("text-right", r.gp < req.min && "text-muted-foreground")}>{r.gp}</TableCell>
                 <TableCell className="text-win text-right">{r.w}</TableCell>
                 <TableCell className="text-loss text-right">{r.l}</TableCell>
                 <TableCell className="text-right font-semibold">{r.gp ? `${(r.pct * 100).toFixed(1)}%` : "–"}</TableCell>
@@ -259,7 +264,8 @@ export function Players({ data }: { data: LeagueData }) {
       </Table>
       </div>
       <p className="text-muted-foreground mt-3 text-sm">
-        Everyone is ranked by win percentage (#). Ties go to the player with more wins, then more games. Tap a column (or use the sort menu on a phone) to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
+        Everyone is ranked by win percentage (#). Players with at least {req.pct}% of the season's games ({req.min} of {req.possible} so
+        far) come first, and everyone with fewer is numbered after them. Ties go to the player with more wins, then more games. Tap a column (or use the sort menu on a phone) to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, TR is table runs, 8OB is 8 on the
         break, MVP is nights picked as MVP by the other team. A green ↑ or gold ↓ next to a handicap is this week's
         suggested handicap from recent games; tap the player to see why. The bar under a name is how much of their season dues

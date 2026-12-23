@@ -21,7 +21,7 @@ create table if not exists public.league (
   -- Timeouts each team gets per night.
   timeouts int not null default 10 check (timeouts >= 0),
   -- Percent of the season's possible games (5 a night) a player needs to be ranked.
-  min_pct numeric not null default 45 check (min_pct between 0 and 100)
+  min_pct numeric not null default 40 check (min_pct between 0 and 100)
 );
 insert into public.league (id, season) values (1, '') on conflict (id) do nothing;
 
@@ -399,7 +399,7 @@ create or replace function public.admin_set_min_pct(p_pin text, p_min_pct numeri
 language plpgsql security definer set search_path = public as $$
 begin
   if not pin_ok(p_pin) then raise exception 'Wrong PIN.'; end if;
-  update league set min_pct = coalesce(p_min_pct, 45) where id = 1;
+  update league set min_pct = coalesce(p_min_pct, 40) where id = 1;
 end $$;
 
 -- Replace a season's schedule with the rows the app built.
