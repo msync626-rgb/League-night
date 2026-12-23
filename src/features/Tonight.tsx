@@ -32,6 +32,7 @@ import { SuggestionBox } from "./Suggestions"
 import { RoundFive } from "./RoundFive"
 import { SubDialog } from "./SubDialog"
 import { TimeoutClock } from "./TimeoutClock"
+import { Tutorial } from "./Tutorial"
 
 export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
@@ -477,6 +478,8 @@ function Scoreboard({
           </p>
         </div>
       </div>
+
+      {!practice && <Tutorial />}
 
       {best.length > 0 && <PlayerOfWeek d={d} best={best} soFar={live > 0 || upcoming.length > 0} />}
 
