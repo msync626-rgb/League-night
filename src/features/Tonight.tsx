@@ -26,6 +26,7 @@ import {
 import { callTimeout, setGamePlayer, setMvp, setNightStatus, setScorekeeper } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { GameDialog } from "./GameDialog"
+import { InstallCard } from "./InstallCard"
 import { RoundFive } from "./RoundFive"
 import { SubDialog } from "./SubDialog"
 import { TimeoutClock } from "./TimeoutClock"
@@ -506,6 +507,8 @@ function Scoreboard({
           </section>
         ))}
       </div>
+      {!practice && <InstallCard />}
+
       {onPractice && (
         <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed p-4" aria-label="Test Bar">
           <div className="min-w-0 flex-1 basis-56">
