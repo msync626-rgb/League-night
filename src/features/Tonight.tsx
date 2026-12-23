@@ -29,6 +29,9 @@ import { TimeoutClock } from "./TimeoutClock"
 
 export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
+/** Colors a match: mint for the team ahead, brass for the other. While it's tied, the home team is mint. */
+const ahead = (pts: readonly number[], i: 0 | 1) => (pts[0] === pts[1] ? i === 0 : pts[i] > pts[1 - i])
+
 type StartPrefill = { home: string; away: string; date: string }
 
 export function Tonight({
@@ -88,7 +91,6 @@ export function Tonight({
   const final = night.status === "final"
   const home = teamName(d, night.home_id)
   const away = teamName(d, night.away_id)
-  const lead = (i: 0 | 1) => result.roundPts[i] > result.roundPts[1 - i]
   // A timeout called from the player's name on the sheet. Starts the 2-minute clock for every phone.
   const timeout = async (g: Game, side: Side) => {
     const r = await callTimeout(g.id, side, 1)
@@ -117,7 +119,7 @@ export function Tonight({
       </div>
 
       {/* Match summary */}
-      <section className="bg-card overflow-hidden rounded-2xl border shadow-xs">
+      <section className="bg-card match-table overflow-hidden rounded-2xl shadow-xs">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
           <h2 className="font-display text-xl sm:text-2xl">
             {away} <span className="text-muted-foreground font-medium">@</span> {home}
@@ -150,7 +152,7 @@ export function Tonight({
             ).map(([name, i, to]) => (
               <tr key={i} className="border-b last:border-0">
                 <td className="px-4 py-3 text-base font-semibold">{name}</td>
-                <td className={cn("py-3 text-right text-2xl font-bold", lead(i) ? "text-win" : lead(i === 0 ? 1 : 0) ? "text-loss" : "")}>
+                <td className={cn("py-3 text-right text-2xl font-bold", ahead(result.roundPts, i) ? "text-win" : "text-loss")}>
                   {fmt(result.roundPts[i])}
                 </td>
                 <td className="py-3 text-right text-base font-semibold">{fmt(result.balls[i])}</td>
@@ -388,6 +390,35 @@ function Scorekeeper({ d, night, onSaved }: { d: LeagueData; night: Night; onSav
   )
 }
 
+/** One ball per round, in the color of the team that won it. Rounds still to come are empty. */
+function RoundDots({ d, night, result }: { d: LeagueData; night: Night; result: ReturnType<typeof nightResult> }) {
+  const won = [1, 2, 3, 4, 5].map((r) => result.rounds.find((x) => x.round === r)?.winner ?? null)
+  const count = (s: Side) => won.filter((w) => w === s).length
+  return (
+    <span
+      role="img"
+      aria-label={`Rounds won: ${teamName(d, night.away_id)} ${count("away")}, ${teamName(d, night.home_id)} ${count("home")}`}
+      className="flex gap-1.5"
+    >
+      {won.map((w, k) => (
+        <span
+          key={k}
+          className={cn(
+            "size-3.5 rounded-full",
+            !w
+              ? "border-muted-foreground/60 border"
+              : w === "tie"
+                ? "bg-muted-foreground"
+                : ahead(result.roundPts, w === "home" ? 0 : 1)
+                  ? "bg-win"
+                  : "bg-loss",
+          )}
+        />
+      ))}
+    </span>
+  )
+}
+
 function MatchTile({
   d,
   night,
@@ -411,9 +442,8 @@ function MatchTile({
     { name: teamName(d, night.away_id), i: 1 as const },
     { name: teamName(d, night.home_id), i: 0 as const },
   ]
-  const lead = (i: 0 | 1) => result.roundPts[i] > result.roundPts[1 - i]
   return (
-    <section className="bg-card text-card-foreground hover:border-primary/60 overflow-hidden rounded-2xl border shadow-xs transition-colors">
+    <section className="bg-card match-table text-card-foreground overflow-hidden rounded-2xl shadow-xs">
       <button onClick={onOpen} className="focus-visible:bg-muted grid w-full gap-3 p-4 text-left outline-none">
         <div className="flex items-center justify-between gap-2">
           <span className="text-muted-foreground text-xs font-semibold">
@@ -442,13 +472,14 @@ function MatchTile({
                 {name}
                 {i === 0 && <span className="text-muted-foreground text-xs font-normal"> · home</span>}
               </span>
-              <span className={cn("text-right text-2xl font-bold", lead(i) ? "text-win" : lead(i === 0 ? 1 : 0) ? "text-loss" : "")}>
+              <span className={cn("text-right text-2xl font-bold", ahead(result.roundPts, i) ? "text-win" : "text-loss")}>
                 {fmt(result.roundPts[i])}
               </span>
               <span className="text-muted-foreground text-right">{fmt(result.balls[i])}</span>
             </div>
           ))}
         </div>
+        <RoundDots d={d} night={night} result={result} />
         <span className="text-muted-foreground flex items-center gap-1 text-xs">
           Score sheet <ChevronRight className="size-3.5" />
         </span>

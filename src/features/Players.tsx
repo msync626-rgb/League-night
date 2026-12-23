@@ -261,7 +261,7 @@ export function Players({ data }: { data: LeagueData }) {
       <p className="text-muted-foreground mt-3 text-sm">
         Everyone is ranked by win percentage (#). Ties go to the player with more wins, then more games. Tap a column (or use the sort menu on a phone) to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, TR is table runs, 8OB is 8 on the
-        break, MVP is nights picked as MVP by the other team. A green ↑ or red ↓ next to a handicap is this week's
+        break, MVP is nights picked as MVP by the other team. A green ↑ or gold ↓ next to a handicap is this week's
         suggested handicap from recent games; tap the player to see why. The bar under a name is how much of their season dues
         they've paid: the $10 season fee plus $3 for each game played. e8 and s8 are losses from sinking the 8 early or scratching on it.
         {data.history.length > 0 &&

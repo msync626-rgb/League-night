@@ -159,7 +159,7 @@ function LiveDot({ status, season }: { status: Status; season?: string }) {
       <span
         className={cn(
           "size-2 rounded-full",
-          status === "live" ? "bg-win" : status === "connecting" ? "bg-accent" : "bg-loss",
+          status === "live" ? "bg-win" : status === "connecting" ? "bg-accent" : "bg-destructive",
         )}
       />
       <span className="sr-only sm:not-sr-only">{label}</span>

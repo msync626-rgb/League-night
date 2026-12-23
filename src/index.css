@@ -1,88 +1,52 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Dark mode follows the phone's setting. */
-@custom-variant dark (@media (prefers-color-scheme: dark));
-
 :root {
-  /* The page is dark pool-table felt. Cards, dialogs and menus sit on it in a calm cream. */
+  /* A dark pool table: near-black green page, green cards, mint for the lead, brass for behind. Same look on every phone. */
+  color-scheme: dark;
   --radius: 0.75rem;
 
-  /* Cream surfaces (cards, dialogs) */
-  --s-bg: oklch(0.985 0.006 90);
-  --s-fg: oklch(0.27 0.015 200);
-  --s-primary: oklch(0.45 0.08 162);
-  --s-primary-fg: oklch(0.99 0.004 90);
-  --s-secondary: oklch(0.945 0.012 160);
-  --s-secondary-fg: oklch(0.3 0.02 180);
-  --s-muted: oklch(0.95 0.008 95);
-  --s-muted-fg: oklch(0.5 0.015 200);
-  --s-border: oklch(0.9 0.01 95);
-  --s-input: oklch(0.87 0.012 95);
+  /* Cards and dialogs */
+  --s-bg: #0a3328;
+  --s-fg: #f3f0e2;
+  --s-primary: #5cf2b8;
+  --s-primary-fg: #04231b;
+  --s-secondary: #124739;
+  --s-secondary-fg: #f3f0e2;
+  --s-muted: #124739;
+  --s-muted-fg: #a6cbb9;
+  --s-border: #1c5746;
+  --s-input: #37735f;
 
-  /* The felt page */
-  --background: oklch(0.34 0.07 160);
-  --foreground: oklch(0.96 0.015 95);
-  --primary: oklch(0.86 0.07 80);
-  --primary-foreground: oklch(0.27 0.05 160);
-  --secondary: oklch(0.39 0.065 160);
-  --secondary-foreground: oklch(0.96 0.015 95);
-  --muted: oklch(0.39 0.065 160);
-  --muted-foreground: oklch(0.83 0.03 150);
-  --border: oklch(0.43 0.06 160);
-  --input: oklch(0.47 0.055 160);
+  /* The page */
+  --background: #04231b;
+  --foreground: #f3f0e2;
+  --primary: #5cf2b8;
+  --primary-foreground: #04231b;
+  --secondary: #0a3328;
+  --secondary-foreground: #f3f0e2;
+  --muted: #0f3d30;
+  --muted-foreground: #9cc2b0;
+  --border: #1c5746;
+  --input: #37735f;
 
   --card: var(--s-bg);
   --card-foreground: var(--s-fg);
   --popover: var(--s-bg);
   --popover-foreground: var(--s-fg);
-  --accent: oklch(0.86 0.07 75);
-  --accent-foreground: oklch(0.32 0.04 65);
-  --destructive: oklch(0.55 0.12 30);
-  --ring: oklch(0.8 0.07 80);
-  --felt: oklch(0.34 0.07 160);
-  --felt-dark: oklch(0.27 0.06 162);
-  --rail: oklch(0.47 0.045 75);
-  --win: oklch(0.53 0.09 162);
-  --loss: oklch(0.56 0.11 35);
+  --accent: #e3bc74;
+  --accent-foreground: #2e2008;
+  --destructive: oklch(0.55 0.16 28);
+  --ring: #5cf2b8;
+  --felt: #0b4636;
+  --felt-dark: #031a14;
+  --rail: #6b5538;
+  --wood: #7a6242;
+  --win: #5cf2b8;
+  --loss: #e3bc74;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --s-bg: oklch(0.21 0.015 190);
-    --s-fg: oklch(0.93 0.01 150);
-    --s-primary: oklch(0.7 0.08 162);
-    --s-primary-fg: oklch(0.18 0.03 162);
-    --s-secondary: oklch(0.27 0.018 185);
-    --s-secondary-fg: oklch(0.93 0.01 150);
-    --s-muted: oklch(0.27 0.018 185);
-    --s-muted-fg: oklch(0.73 0.015 170);
-    --s-border: oklch(0.32 0.02 185);
-    --s-input: oklch(0.37 0.02 185);
-
-    --background: oklch(0.25 0.05 162);
-    --foreground: oklch(0.94 0.015 95);
-    --primary: oklch(0.82 0.07 80);
-    --primary-foreground: oklch(0.22 0.04 160);
-    --secondary: oklch(0.3 0.05 162);
-    --muted: oklch(0.3 0.05 162);
-    --muted-foreground: oklch(0.8 0.03 150);
-    --border: oklch(0.34 0.05 162);
-    --input: oklch(0.38 0.045 162);
-
-    --accent: oklch(0.8 0.07 75);
-    --accent-foreground: oklch(0.25 0.03 65);
-    --destructive: oklch(0.68 0.11 30);
-    --ring: oklch(0.78 0.07 80);
-    --felt: oklch(0.25 0.05 162);
-    --felt-dark: oklch(0.2 0.04 162);
-    --rail: oklch(0.38 0.04 75);
-    --win: oklch(0.74 0.09 162);
-    --loss: oklch(0.72 0.1 35);
-  }
-}
-
-/* Inside cards, dialogs and menus, switch back to the cream colors so text, inputs and buttons read normally. */
+/* Inside cards, dialogs and menus, use the card colors so text, inputs and buttons read normally. */
 .bg-card,
 [data-slot="card"],
 [data-slot="dialog-content"],
@@ -100,7 +64,17 @@
   --border: var(--s-border);
   --input: var(--s-input);
   --ring: var(--s-primary);
-  color: var(--s-fg);
+}
+/* In the base layer, so a button's own text color still wins. */
+@layer base {
+  .bg-card,
+  [data-slot="card"],
+  [data-slot="dialog-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"],
+  [data-slot="select-content"] {
+    color: var(--s-fg);
+  }
 }
 
 @theme inline {
@@ -125,6 +99,7 @@
   --color-felt: var(--felt);
   --color-felt-dark: var(--felt-dark);
   --color-rail: var(--rail);
+  --color-wood: var(--wood);
   --color-win: var(--win);
   --color-loss: var(--loss);
   --radius-sm: calc(var(--radius) - 4px);
@@ -167,6 +142,14 @@
 .rail-bar {
   --background: var(--rail);
   --muted-foreground: oklch(0.92 0.02 85);
+}
+
+/* A match: green felt inside a wood rail. */
+.match-table {
+  --muted-foreground: #c3dfd2;
+  --border: #2a6a57;
+  border: 7px solid var(--wood);
+  background: var(--felt);
 }
 
 /* Round 5 coin flip */
