@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { ChevronLeft } from "lucide-react"
+import { ChevronDown, ChevronLeft } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -437,6 +437,8 @@ function TeamsAndPlayers({ d, pin }: { d: LeagueData; pin: string }) {
   const [pName, setPName] = useState("")
   const [pTeam, setPTeam] = useState("")
   const [pHcp, setPHcp] = useState("5.0")
+  // The team on screen. "none" is players without a team.
+  const [picked, setPicked] = useState("")
   const [edit, setEdit] = useState<{ kind: "team"; t: Team } | { kind: "player"; p: Player } | null>(null)
 
   const loose = Object.values(d.players).filter((p) => !p.team_id || !d.teams[p.team_id])
@@ -452,65 +454,28 @@ function TeamsAndPlayers({ d, pin }: { d: LeagueData; pin: string }) {
         <CardDescription>Handicaps go from 3.0 to 8.0. A team's handicap is its players' handicaps added up.</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <form
-          className="flex flex-wrap gap-2"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            const name = teamName_.trim()
-            if (!name) return
-            const r = await api.saveTeam(pin, null, name)
-            if (r.ok) {
-              setTeamName("")
-              toast.success(`Added ${name}`)
-            }
-          }}
-        >
-          <Input
-            placeholder="New team name"
-            aria-label="New team name"
-            className="min-w-0 flex-1 basis-56"
-            value={teamName_}
-            onChange={(e) => setTeamName(e.target.value)}
-          />
-          <Button type="submit">
-            Add team
-          </Button>
-        </form>
-
-        <form
-          className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_auto]"
-          onSubmit={async (e) => {
-            e.preventDefault()
-            const name = pName.trim()
-            if (!name) return
-            if (!validHcp(pHcp)) return void toast.error("Handicaps go from 3.0 to 8.0, one decimal.")
-            const r = await api.savePlayer(pin, null, name, pTeam || null, Number(pHcp))
-            if (r.ok) {
-              setPName("")
-              toast.success(`Added ${name}`)
-            }
-          }}
-        >
-          <Input placeholder="New player name" aria-label="New player name" value={pName} onChange={(e) => setPName(e.target.value)} />
-          <NativeSelect aria-label="Team for the new player" value={pTeam} onChange={(e) => setPTeam(e.target.value)}>
-            <option value="">No team yet</option>
-            {teams.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
+        {groups.length === 0 && <p className="text-muted-foreground">No teams yet. Add the first one below.</p>}
+        {groups.length > 0 && (
+          <NativeSelect
+            aria-label="Team to show"
+            value={picked}
+            onChange={(e) => {
+              setPicked(e.target.value)
+              setPTeam(e.target.value === "none" ? "" : e.target.value)
+            }}
+          >
+            <option value="">Pick a team to see its players</option>
+            {groups.map((g) => (
+              <option key={g.team?.id ?? "none"} value={g.team?.id ?? "none"}>
+                {g.name} ({g.players.length})
               </option>
             ))}
           </NativeSelect>
-          <HcpInput id="p-hcp" value={pHcp} onChange={setPHcp} />
-          <Button type="submit">
-            Add player
-          </Button>
-        </form>
-
-        {groups.length === 0 && <p className="text-muted-foreground">No teams yet. Add the first one above.</p>}
-        {groups.map((g) => {
+        )}
+        {groups.filter((g) => (g.team?.id ?? "none") === picked).map((g) => {
           const total = g.players.reduce((t, p) => t + Number(p.handicap), 0)
           return (
-            <div key={g.team?.id ?? "none"} className="grid gap-2 border-t pt-3">
+            <div key={g.team?.id ?? "none"} className="grid gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <b className="text-lg font-semibold">
                   {g.name} <span className="text-muted-foreground text-sm font-normal">{g.players.length} players</span>
@@ -535,6 +500,68 @@ function TeamsAndPlayers({ d, pin }: { d: LeagueData; pin: string }) {
             </div>
           )
         })}
+
+        <details className="group rounded-xl border">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 text-sm font-medium [&::-webkit-details-marker]:hidden">
+            Add a team or player
+            <ChevronDown className="text-muted-foreground size-4 transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="grid gap-4 px-3 pt-1 pb-3">
+            <form
+              className="flex flex-wrap gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const name = teamName_.trim()
+                if (!name) return
+                const r = await api.saveTeam(pin, null, name)
+                if (r.ok) {
+                  setTeamName("")
+                  toast.success(`Added ${name}`)
+                }
+              }}
+            >
+              <Input
+                placeholder="New team name"
+                aria-label="New team name"
+                className="min-w-0 flex-1 basis-56"
+                value={teamName_}
+                onChange={(e) => setTeamName(e.target.value)}
+              />
+              <Button type="submit">
+                Add team
+              </Button>
+            </form>
+
+            <form
+              className="grid gap-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)_auto]"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                const name = pName.trim()
+                if (!name) return
+                if (!validHcp(pHcp)) return void toast.error("Handicaps go from 3.0 to 8.0, one decimal.")
+                const r = await api.savePlayer(pin, null, name, pTeam || null, Number(pHcp))
+                if (r.ok) {
+                  setPName("")
+                  toast.success(`Added ${name}`)
+                }
+              }}
+            >
+              <Input placeholder="New player name" aria-label="New player name" value={pName} onChange={(e) => setPName(e.target.value)} />
+              <NativeSelect aria-label="Team for the new player" value={pTeam} onChange={(e) => setPTeam(e.target.value)}>
+                <option value="">No team yet</option>
+                {teams.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+              </NativeSelect>
+              <HcpInput id="p-hcp" value={pHcp} onChange={setPHcp} />
+              <Button type="submit">
+                Add player
+              </Button>
+            </form>
+          </div>
+        </details>
       </CardContent>
       <EditDialog d={d} pin={pin} edit={edit} onClose={() => setEdit(null)} />
     </Card>
