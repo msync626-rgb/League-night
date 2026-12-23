@@ -24,12 +24,8 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
   return (
     <Wrap editable={editable}>
       <div>
-        {editable ? (
-          <h3 className="font-display text-2xl">Dues payments</h3>
-        ) : (
-          <h2 className="font-display text-3xl sm:text-4xl">Dues</h2>
-        )}
-        <p className="text-muted-foreground mt-1">
+        {!editable && <h2 className="font-display text-3xl sm:text-4xl">Dues</h2>}
+        <p className={editable ? "text-muted-foreground text-sm" : "text-muted-foreground mt-1"}>
           {`Each team owes the league ${money(MATCH_DUES)} a match.`}
           {season.season ? ` Totals are for ${season.season}.` : ""}
           {editable ? " Tap a button to mark it paid or not paid." : ""}
@@ -113,7 +109,7 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
 
 function Wrap({ editable, children }: { editable: boolean; children: ReactNode }) {
   return editable ? (
-    <section className="grid gap-4 pt-2">{children}</section>
+    <section className="grid gap-4 px-5 py-4">{children}</section>
   ) : (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">{children}</main>
   )

@@ -154,6 +154,15 @@
   background: var(--felt);
 }
 
+/* Admin page: each bar already names its section, so the cards inside lose their own frame and title. */
+.admin-section [data-slot="card"] {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding-block: 1rem;
+}
+.admin-section [data-slot="card-title"] { display: none; }
+
 /* Round 5 coin flip */
 .coin-stage { perspective: 800px; }
 .coin { position: relative; transform-style: preserve-3d; }

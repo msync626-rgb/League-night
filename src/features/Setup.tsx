@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent, type ReactNode } from "react"
 import { ChevronDown, ChevronLeft } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -64,23 +64,69 @@ export function StartPage({
   )
 }
 
+/** One bar on the Admin page. Tapping it slides the section open and closes whichever one was open. */
+function Section({ title, note, alert, children }: { title: string; note?: string; alert?: boolean; children: ReactNode }) {
+  return (
+    <details
+      name="admin"
+      className="admin-section group/section bg-card scroll-mt-16 rounded-2xl border shadow-xs"
+      onToggle={(e) => {
+        const el = e.currentTarget
+        // Closing a long section above can push this one off screen, so bring its top back into view.
+        if (el.open && el.getBoundingClientRect().top < 56) el.scrollIntoView({ block: "start" })
+      }}
+    >
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-2 px-4 font-semibold [&::-webkit-details-marker]:hidden">
+        <span className="min-w-0 flex-1">{title}</span>
+        {note && (
+          <span className={alert ? "bg-accent text-accent-foreground rounded-full px-2 py-0.5 text-xs" : "text-muted-foreground text-xs font-normal"}>
+            {note}
+          </span>
+        )}
+        <ChevronDown className="text-muted-foreground size-5 shrink-0 transition-transform group-open/section:rotate-180" />
+      </summary>
+      <div className="border-t">{children}</div>
+    </details>
+  )
+}
+
 /** League admin: rosters, handicaps, teams, home bars, rules, schedule and nights. Needs the league PIN. */
 export function Admin({ league }: { league: LeagueApi }) {
   const [pin, setPin] = useState(readPin)
   const d = league.data
+  const [fresh, setFresh] = useState(0)
+  const changes = [...handicapSuggestions(d).values()].filter((x) => x.change !== 0 && d.players[x.id]?.team_id).length
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
       <h2 className="font-display text-3xl sm:text-4xl">Admin</h2>
       {pin ? (
         <>
-          <SuggestionsAdmin pin={pin} />
-          <TeamsAndPlayers d={d} pin={pin} />
-          <HandicapReview d={d} pin={pin} />
-          <Dues data={d} pin={pin} />
-          <ContactsAdmin d={d} pin={pin} />
-          <Rules d={d} pin={pin} />
-          <ScheduleMaker d={d} pin={pin} />
-          <Nights d={d} pin={pin} />
+          <div className="grid gap-2">
+            <Section title="Comments and suggestions" note={fresh ? `${fresh} new` : ""} alert={fresh > 0}>
+              <SuggestionsAdmin pin={pin} onCount={setFresh} />
+            </Section>
+            <Section title="Teams and players" note={`${Object.keys(d.teams).length} teams`}>
+              <TeamsAndPlayers d={d} pin={pin} />
+            </Section>
+            <Section title="Handicap review" note={changes ? `${changes} to check` : ""} alert={changes > 0}>
+              <HandicapReview d={d} pin={pin} />
+            </Section>
+            <Section title="Dues payments">
+              <Dues data={d} pin={pin} />
+            </Section>
+            <Section title="Contacts">
+              <ContactsAdmin d={d} pin={pin} />
+            </Section>
+            <Section title="Season and scoring" note={d.league?.season}>
+              <Rules d={d} pin={pin} />
+            </Section>
+            <Section title="Season schedule">
+              <ScheduleMaker d={d} pin={pin} />
+            </Section>
+            <Section title="Nights">
+              <Nights d={d} pin={pin} />
+            </Section>
+          </div>
           <div>
             <Button
               variant="ghost"

@@ -54,7 +54,7 @@ export function SuggestionBox() {
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })
 
 /** On the PIN-locked Admin page: everything people have sent. */
-export function SuggestionsAdmin({ pin }: { pin: string }) {
+export function SuggestionsAdmin({ pin, onCount }: { pin: string; onCount: (n: number) => void }) {
   const [list, setList] = useState<Suggestion[] | null>(null)
   const [sure, setSure] = useState<string | null>(null)
   const load = useCallback(async () => {
@@ -64,15 +64,16 @@ export function SuggestionsAdmin({ pin }: { pin: string }) {
   useEffect(() => {
     load()
   }, [load])
+  // The new ones are counted on the section's bar.
   const fresh = list?.filter((s) => !s.read).length ?? 0
+  useEffect(() => {
+    onCount(fresh)
+  }, [fresh, onCount])
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>
-          Comments and suggestions{" "}
-          {fresh > 0 && <span className="bg-accent text-accent-foreground ml-1 rounded-full px-2 py-0.5 text-xs">{fresh} new</span>}
-        </CardTitle>
+        <CardTitle>Comments and suggestions</CardTitle>
         <CardDescription>Sent from the box on the Tonight page. Only people with the PIN can read these.</CardDescription>
       </CardHeader>
       <CardContent>
