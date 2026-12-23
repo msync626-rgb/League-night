@@ -20,7 +20,7 @@ export function InstallCard() {
 
   return (
     <section className="bg-card flex items-start gap-3 rounded-2xl border p-4" aria-label="Add to home screen">
-      <img src="/icon-192.png" alt="" width={48} height={48} className="size-12 shrink-0 rounded-xl" />
+      <img src="/icon-192.png?v=2" alt="" width={48} height={48} className="size-12 shrink-0 rounded-xl" />
       <div className="grid min-w-0 flex-1 gap-2">
         <div>
           <h3 className="font-semibold">Put IBL on your home screen</h3>
