@@ -879,3 +879,8 @@ end $$;
 
 revoke execute on function public.r5_can_play(nights, text, uuid) from public, anon, authenticated;
 grant execute on function public.start_night_ghost(date, uuid, uuid, uuid[], uuid[], uuid, uuid, int, int) to anon, authenticated;
+
+-- Scorekeeper: each match shows who is keeping score. Players pick their own name on the Tonight page.
+
+alter table public.nights add column if not exists scorekeeper uuid references public.players(id) on delete set null;
+grant update (scorekeeper) on public.nights to anon, authenticated;

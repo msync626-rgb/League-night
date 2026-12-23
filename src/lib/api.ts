@@ -53,6 +53,9 @@ export const setMvp = (night: string, side: Side, player: string | null) =>
       .single(),
   )
 
+export const setScorekeeper = (night: string, player: string | null) =>
+  run<Night>(sb().from("nights").update({ scorekeeper: player }).eq("id", night).select().single())
+
 export const startNight = (p: {
   date: string
   home: string
@@ -128,8 +131,6 @@ export const saveSchedule = (pin: string, season: string, rows: { week: number; 
   run<number>(sb().rpc("admin_save_schedule", { p_pin: pin, p_season: season, p_rows: rows }))
 export const setTeamBar = (pin: string, id: string, bar: string) =>
   run<null>(sb().rpc("admin_set_team_bar", { p_pin: pin, p_id: id, p_bar: bar }))
-export const setMinPct = (pin: string, pct: number) =>
-  run<null>(sb().rpc("admin_set_min_pct", { p_pin: pin, p_min_pct: pct }))
 export const setGameHcp = (pin: string, id: string, home: number, away: number) =>
   run<null>(sb().rpc("admin_set_game_hcp", { p_pin: pin, p_id: id, p_home: home, p_away: away }))
 export const removePlayer = (pin: string, id: string) =>

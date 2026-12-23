@@ -641,7 +641,6 @@ function Rules({ d, pin }: { d: LeagueData; pin: string }) {
   const [eb, setEb] = useState("3")
   const [nb, setNb] = useState("3")
   const [to, setTo] = useState("10")
-  const [minPct, setMinPctVal] = useState("45")
   const [filled, setFilled] = useState(false)
 
   useEffect(() => {
@@ -652,7 +651,6 @@ function Rules({ d, pin }: { d: LeagueData; pin: string }) {
       setEb(String(L.eb_bonus ?? 3))
       setNb(String(L.night_bonus ?? 3))
       setTo(String(L.timeouts ?? 10))
-      setMinPctVal(String(L.min_pct ?? 45))
       setFilled(true)
     }
   }, [L, filled])
@@ -686,10 +684,7 @@ function Rules({ d, pin }: { d: LeagueData; pin: string }) {
                 nightBonus: Number(nb),
                 timeouts: Number(to),
               }))
-            const mp = Number(minPct)
-            if (!(mp >= 0 && mp <= 100) || minPct.trim() === "") return void toast.error("Minimum games should be 0 to 100 percent.")
-            const c = a.ok && b && b.ok && (await api.setMinPct(pin, mp))
-            if (c && c.ok) toast.success("Saved")
+            if (b && b.ok) toast.success("Saved")
           }}
         >
           <div className="grid gap-1.5">
@@ -718,10 +713,6 @@ function Rules({ d, pin }: { d: LeagueData; pin: string }) {
           <div className="grid gap-1.5">
             <Label htmlFor="r-to">Timeouts per team, per night</Label>
             <Input id="r-to" type="number" inputMode="numeric" min="0" step="1" value={to} onChange={(e) => setTo(e.target.value)} />
-          </div>
-          <div className="grid gap-1.5">
-            <Label htmlFor="r-min">Games needed to be ranked (% of the season)</Label>
-            <Input id="r-min" type="number" inputMode="decimal" min="0" max="100" step="1" value={minPct} onChange={(e) => setMinPctVal(e.target.value)} />
           </div>
           <div className="sm:col-span-3">
             <Button type="submit">

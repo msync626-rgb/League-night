@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react"
-import { Award, ChevronLeft, ChevronRight, Timer, UserRoundPlus } from "lucide-react"
+import { Award, ChevronDown, ChevronLeft, ChevronRight, Timer, UserRoundPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueApi } from "@/hooks/useLeague"
@@ -20,7 +20,7 @@ import {
   tos,
   type RoundResult,
 } from "@/lib/scoring"
-import { callTimeout, setGamePlayer, setMvp, setNightStatus } from "@/lib/api"
+import { callTimeout, setGamePlayer, setMvp, setNightStatus, setScorekeeper } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { GameDialog } from "./GameDialog"
 import { RoundFive } from "./RoundFive"
@@ -58,6 +58,7 @@ export function Tonight({
           window.scrollTo({ top: 0 })
         }}
         onStart={onStart}
+        onSaved={(n) => league.put("nights", n as unknown as { id: string })}
       />
     )
   }
@@ -250,10 +251,12 @@ function Scoreboard({
   d,
   onOpen,
   onStart,
+  onSaved,
 }: {
   d: LeagueData
   onOpen: (nightId: string) => void
   onStart?: (p: StartPrefill) => void
+  onSaved: (n: Night) => void
 }) {
   const all = sortedNights(d)
   const thisWeek = weekStart(today())
@@ -281,9 +284,9 @@ function Scoreboard({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid items-start gap-3 sm:grid-cols-2">
         {nights.map((n) => (
-          <MatchTile key={n.id} d={d} night={n} onOpen={() => onOpen(n.id)} />
+          <MatchTile key={n.id} d={d} night={n} onOpen={() => onOpen(n.id)} onSaved={onSaved} />
         ))}
         {upcoming.map((r) => (
           <section key={r.id} className="bg-card grid gap-3 rounded-2xl border p-4 shadow-xs">
@@ -308,7 +311,94 @@ function Scoreboard({
   )
 }
 
-function MatchTile({ d, night, onOpen }: { d: LeagueData; night: Night; onOpen: () => void }) {
+/** Slides down on a match to show who is keeping score, and lets that player pick their own name. */
+function Scorekeeper({ d, night, onSaved }: { d: LeagueData; night: Night; onSaved: (n: Night) => void }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const current = night.scorekeeper ?? ""
+  const final = night.status === "final"
+  const panel = `scorekeeper-${night.id}`
+  const roster = (team: string) =>
+    Object.values(d.players)
+      .filter((p) => p.team_id === team)
+      .sort((a, b) => a.name.localeCompare(b.name))
+  const teams = [night.away_id, night.home_id]
+  // Someone who has since changed teams still shows as the scorekeeper.
+  const other = current && !teams.includes(d.players[current]?.team_id ?? "")
+  return (
+    <div className="border-t">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={() => setOpen(!open)}
+        className="hover:bg-muted/60 focus-visible:bg-muted flex min-h-11 w-full items-center justify-between gap-2 px-4 text-left text-sm outline-none"
+      >
+        <span className="font-medium">Scorekeeper</span>
+        <ChevronDown className={cn("text-muted-foreground size-4 transition-transform motion-reduce:transition-none", open && "rotate-180")} />
+      </button>
+      <div
+        id={panel}
+        inert={!open}
+        className={cn(
+          "grid transition-[grid-template-rows] duration-200 motion-reduce:transition-none",
+          open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
+        )}
+      >
+        <div className="overflow-hidden">
+          <div className="grid gap-2 px-4 pt-1 pb-4">
+            <p className="text-sm">
+              {current ? (
+                <>
+                  <b>{playerName(d, current)}</b> {final ? "kept score." : "is keeping score."}
+                </>
+              ) : (
+                <span className="text-muted-foreground">{final ? "No scorekeeper was picked." : "Nobody picked yet."}</span>
+              )}
+            </p>
+            {!final && (
+              <NativeSelect
+                aria-label="Keeping score? Pick your name"
+                disabled={busy}
+                value={current}
+                onChange={async (e) => {
+                  setBusy(true)
+                  const r = await setScorekeeper(night.id, e.target.value || null)
+                  if (r.ok && r.data) onSaved(r.data)
+                  setBusy(false)
+                }}
+              >
+                <option value="">Keeping score? Pick your name</option>
+                {teams.map((t) => (
+                  <optgroup key={t} label={teamName(d, t)}>
+                    {roster(t).map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+                {other && <option value={current}>{playerName(d, current)}</option>}
+              </NativeSelect>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function MatchTile({
+  d,
+  night,
+  onOpen,
+  onSaved,
+}: {
+  d: LeagueData
+  night: Night
+  onOpen: () => void
+  onSaved: (n: Night) => void
+}) {
   const games = gamesOf(d, night.id)
   const result = nightResult(d, night.id)
   const done = games.filter((g) => g.winner).length
@@ -323,48 +413,48 @@ function MatchTile({ d, night, onOpen }: { d: LeagueData; night: Night; onOpen: 
   ]
   const lead = (i: 0 | 1) => result.roundPts[i] > result.roundPts[1 - i]
   return (
-    <button
-      onClick={onOpen}
-      className="bg-card text-card-foreground hover:border-primary/60 grid gap-3 rounded-2xl border p-4 text-left shadow-xs transition-colors"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground text-xs font-semibold">
-          {fmtDate(night.date)}
-          {!final && round ? ` · Round ${round}` : ""}
-        </span>
-        <span
-          className={cn(
-            "flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
-            final ? "bg-muted text-muted-foreground" : "bg-win/15 text-win",
-          )}
-        >
-          {!final && <span className="bg-win size-1.5 animate-pulse rounded-full" />}
-          {final ? "Final" : `Live · ${done} of 20`}
-        </span>
-      </div>
-      <div className="num grid gap-1.5">
-        <div className="text-muted-foreground grid grid-cols-[minmax(0,1fr)_3rem_3.5rem] text-[11px]">
-          <span />
-          <span className="text-right">Pts</span>
-          <span className="text-right">Balls</span>
+    <section className="bg-card text-card-foreground hover:border-primary/60 overflow-hidden rounded-2xl border shadow-xs transition-colors">
+      <button onClick={onOpen} className="focus-visible:bg-muted grid w-full gap-3 p-4 text-left outline-none">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-muted-foreground text-xs font-semibold">
+            {fmtDate(night.date)}
+            {!final && round ? ` · Round ${round}` : ""}
+          </span>
+          <span
+            className={cn(
+              "flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold",
+              final ? "bg-muted text-muted-foreground" : "bg-win/15 text-win",
+            )}
+          >
+            {!final && <span className="bg-win size-1.5 animate-pulse rounded-full" />}
+            {final ? "Final" : `Live · ${done} of 20`}
+          </span>
         </div>
-        {rows.map(({ name, i }) => (
-          <div key={i} className="grid grid-cols-[minmax(0,1fr)_3rem_3.5rem] items-center">
-            <span className="truncate font-semibold">
-              {name}
-              {i === 0 && <span className="text-muted-foreground text-xs font-normal"> · home</span>}
-            </span>
-            <span className={cn("text-right text-2xl font-bold", lead(i) ? "text-win" : lead(i === 0 ? 1 : 0) ? "text-loss" : "")}>
-              {fmt(result.roundPts[i])}
-            </span>
-            <span className="text-muted-foreground text-right">{fmt(result.balls[i])}</span>
+        <div className="num grid gap-1.5">
+          <div className="text-muted-foreground grid grid-cols-[minmax(0,1fr)_3rem_3.5rem] text-[11px]">
+            <span />
+            <span className="text-right">Pts</span>
+            <span className="text-right">Balls</span>
           </div>
-        ))}
-      </div>
-      <span className="text-muted-foreground flex items-center gap-1 text-xs">
-        Score sheet <ChevronRight className="size-3.5" />
-      </span>
-    </button>
+          {rows.map(({ name, i }) => (
+            <div key={i} className="grid grid-cols-[minmax(0,1fr)_3rem_3.5rem] items-center">
+              <span className="truncate font-semibold">
+                {name}
+                {i === 0 && <span className="text-muted-foreground text-xs font-normal"> · home</span>}
+              </span>
+              <span className={cn("text-right text-2xl font-bold", lead(i) ? "text-win" : lead(i === 0 ? 1 : 0) ? "text-loss" : "")}>
+                {fmt(result.roundPts[i])}
+              </span>
+              <span className="text-muted-foreground text-right">{fmt(result.balls[i])}</span>
+            </div>
+          ))}
+        </div>
+        <span className="text-muted-foreground flex items-center gap-1 text-xs">
+          Score sheet <ChevronRight className="size-3.5" />
+        </span>
+      </button>
+      <Scorekeeper d={d} night={night} onSaved={onSaved} />
+    </section>
   )
 }
 

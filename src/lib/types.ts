@@ -9,8 +9,6 @@ export interface League {
   eb_bonus: number
   night_bonus: number
   timeouts: number
-  /** Percent of the season's possible games a player needs to be ranked. */
-  min_pct: number
 }
 
 export interface Team {
@@ -63,6 +61,8 @@ export interface Night {
   /** Each team's MVP, picked by the other team. */
   home_mvp: string | null
   away_mvp: string | null
+  /** Who is keeping score for this match. Players pick their own name. */
+  scorekeeper?: string | null
   /** The timeout running right now, shared by every phone. */
   to_started_at?: string | null
   to_side?: Side | null
