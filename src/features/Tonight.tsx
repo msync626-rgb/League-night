@@ -1,5 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Award, ChevronDown, ChevronLeft, ChevronRight, Timer, UserRoundPlus } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueApi } from "@/hooks/useLeague"
@@ -32,40 +33,99 @@ export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1
 /** Colors a match: mint for the team ahead, brass for the other. While it's tied, the home team is mint. */
 const ahead = (pts: readonly number[], i: 0 | 1) => (pts[0] === pts[1] ? i === 0 : pts[i] > pts[1 - i])
 
+/** Remembers, on this phone, which name was picked to keep score for each match. */
+const SCORER_KEY = "league-night-scorer"
+const readScorer = (): Record<string, string> => {
+  try {
+    return JSON.parse(localStorage.getItem(SCORER_KEY) ?? "{}") as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+
 type Page = 1 | 2 | 3 | 4 | 5 | "summary"
 
 type StartPrefill = { home: string; away: string; date: string }
 
 export function Tonight({
   league,
+  match,
+  onMatch,
+  onBack,
   onAdmin,
   onStart,
 }: {
   league: LeagueApi
+  /** The match that's open, or null for the list of matches. */
+  match: string | null
+  onMatch: (id: string) => void
+  onBack: () => void
   onAdmin: () => void
   onStart?: (p: StartPrefill) => void
 }) {
   const d = league.data
   const nights = useMemo(() => sortedNights(d), [d])
-  const [picked, setPicked] = useState<string | null>(null)
   const [openGame, setOpenGame] = useState<string | null>(null)
   const [subRound, setSubRound] = useState<number | null>(null)
   // Which part of the match is on screen: a round (1 to 5) or the night's summary.
   const [view, setView] = useState<{ night: string; page: Page } | null>(null)
 
-  const night: Night | undefined = (picked && d.nights[picked]) || undefined
+  const [mine, setMine] = useState(readScorer)
+  // Picking a name makes that player the match's scorekeeper and lets this phone enter its scores.
+  const pickScorer = async (n: Night, player: string | null) => {
+    const r = await setScorekeeper(n.id, player)
+    if (!r.ok || !r.data) return
+    league.put("nights", r.data as unknown as { id: string })
+    const next = { ...mine }
+    if (player) next[n.id] = player
+    else delete next[n.id]
+    setMine(next)
+    try {
+      localStorage.setItem(SCORER_KEY, JSON.stringify(next))
+    } catch {
+      /* remembered until the page is closed */
+    }
+  }
+  const [changing, setChanging] = useState(false)
+  // Each time a match is opened, it starts on the round being played.
+  useEffect(() => {
+    setView(null)
+    setChanging(false)
+  }, [match])
+
+  // A score or sub window counts as a step too, so the back button closes it instead of leaving the match.
+  const windowOpen = useRef(false)
+  useEffect(() => {
+    const close = () => {
+      windowOpen.current = false
+      setOpenGame(null)
+      setSubRound(null)
+    }
+    window.addEventListener("popstate", close)
+    return () => window.removeEventListener("popstate", close)
+  }, [])
+  const openWindow = (show: () => void) => {
+    if (!windowOpen.current) window.history.pushState({ inApp: true }, "")
+    windowOpen.current = true
+    show()
+  }
+  const closeWindow = () => {
+    setOpenGame(null)
+    setSubRound(null)
+    if (windowOpen.current) window.history.back()
+    windowOpen.current = false
+  }
+
+  const night: Night | undefined = (match && d.nights[match]) || undefined
 
   const hasSchedule = Object.values(d.schedule).some((r) => r.away_id)
   if (!night && (nights.length > 0 || hasSchedule)) {
     return (
       <Scoreboard
         d={d}
-        onOpen={(id) => {
-          setPicked(id)
-          window.scrollTo({ top: 0 })
-        }}
+        onOpen={onMatch}
         onStart={onStart}
-        onSaved={(n) => league.put("nights", n as unknown as { id: string })}
+        onPick={pickScorer}
       />
     )
   }
@@ -101,6 +161,14 @@ export function Tonight({
   const opening: Page = final || !playing ? "summary" : (playing as Page)
   if (view?.night !== night.id) setView({ night: night.id, page: opening })
   const page = view?.night === night.id ? view.page : opening
+  // Scores can be entered only on the phone where the scorekeeper picked their name for this match.
+  const scoring = !final && !!night.scorekeeper && mine[night.id] === night.scorekeeper
+  const openScore = (id: string) => {
+    if (scoring) return openWindow(() => setOpenGame(id))
+    if (final) return void toast("This match is final. To fix a score, tap Reopen night on the Summary first.")
+    toast("Pick who's keeping score first.")
+    window.scrollTo({ top: 0, behavior: "smooth" })
+  }
   const goTo = (p: Page) => {
     setView({ night: night.id, page: p })
     window.scrollTo({ top: 0 })
@@ -114,10 +182,10 @@ export function Tonight({
   return (
     <main className="mx-auto grid max-w-5xl gap-3 px-4 py-3">
       <div className="flex items-center gap-2">
-        <Button variant="ghost" className="-ml-2 px-2" onClick={() => setPicked(null)}>
-          <ChevronLeft /> All scores
+        <Button variant="ghost" className="-ml-2 px-2" onClick={onBack}>
+          <ChevronLeft /> {final ? "All scores" : "Whoops, wrong match"}
         </Button>
-        <NativeSelect aria-label="Pick a night" className="min-w-0 flex-1" value={night.id} onChange={(e) => setPicked(e.target.value)}>
+        <NativeSelect aria-label="Pick a night" className="min-w-0 flex-1" value={night.id} onChange={(e) => onMatch(e.target.value)}>
           {nights.map((n) => (
             <option key={n.id} value={n.id}>
               {fmtDate(n.date)} · {teamName(d, n.away_id)} @ {teamName(d, n.home_id)}
@@ -168,7 +236,44 @@ export function Tonight({
             ))}
           </tbody>
         </table>
+        {night.scorekeeper && (scoring || final) && (
+          <div className="flex items-center justify-between gap-2 border-t px-3 py-1 text-xs">
+            <span className="text-muted-foreground">
+              Scorekeeper: <b className="text-foreground font-semibold">{playerName(d, night.scorekeeper)}</b>
+            </span>
+            {scoring && (
+              <button type="button" className="min-h-8 px-1 font-semibold underline underline-offset-4" onClick={() => setChanging(!changing)}>
+                {changing ? "Cancel" : "Change"}
+              </button>
+            )}
+          </div>
+        )}
       </section>
+
+      {/* Picking the scorekeeper comes first: only the two teams' players are listed, so it also checks this is the right match. */}
+      {!final && (!scoring || changing) && (
+        <section className="bg-accent/15 border-accent/60 grid gap-2 rounded-2xl border p-3" aria-label="Scorekeeper">
+          <h3 className="font-semibold">{changing && scoring ? "Who's taking over?" : "Who's keeping score?"}</h3>
+          <p className="text-muted-foreground text-sm">
+            {night.scorekeeper && !scoring ? (
+              <>
+                <b className="text-foreground">{playerName(d, night.scorekeeper)}</b> is keeping score. To enter scores on this phone, pick your name.
+              </>
+            ) : (
+              `Pick your name to start scoring ${away} at ${home}. Not on the list? You're in the wrong match.`
+            )}
+          </p>
+          <ScorerSelect
+            d={d}
+            night={night}
+            value=""
+            onPick={async (id) => {
+              await pickScorer(night, id)
+              setChanging(false)
+            }}
+          />
+        </section>
+      )}
 
       {/* One button for each round, then the summary */}
       <nav aria-label="Rounds" className="grid grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.7fr)] gap-1.5">
@@ -229,10 +334,11 @@ export function Tonight({
           night={night}
           games={games.filter((g) => g.round === page)}
           rr={roundOf(page)}
-          onOpen={setOpenGame}
-          onTimeout={final ? undefined : timeout}
+          onOpen={openScore}
+          locked={!scoring}
+          onTimeout={scoring ? timeout : undefined}
           toLeft={[toHome, toAway]}
-          onSub={!final && games.some((g) => g.round === page && !g.winner) ? () => setSubRound(page) : undefined}
+          onSub={scoring && games.some((g) => g.round === page && !g.winner) ? () => openWindow(() => setSubRound(page)) : undefined}
         />
       )}
 
@@ -248,10 +354,11 @@ export function Tonight({
               night={night}
               games={gs}
               rr={roundOf(5)}
-              onOpen={setOpenGame}
-              onTimeout={final ? undefined : timeout}
+              onOpen={openScore}
+          locked={!scoring}
+              onTimeout={scoring ? timeout : undefined}
               toLeft={[toHome, toAway]}
-              onSub={!final && gs.some((g) => !g.winner) ? () => setSubRound(5) : undefined}
+              onSub={scoring && gs.some((g) => !g.winner) ? () => openWindow(() => setSubRound(5)) : undefined}
             >
               {children}
             </RoundCard>
@@ -274,6 +381,7 @@ export function Tonight({
             <Button
               variant={final ? "outline" : "default"}
               size="lg"
+              disabled={!final && !scoring}
               onClick={async () => {
                 const r = await setNightStatus(night.id, final ? "live" : "final")
                 if (r.ok && r.data) league.put("nights", r.data as unknown as { id: string })
@@ -287,12 +395,12 @@ export function Tonight({
 
       <TimeoutClock d={d} night={night} />
 
-      <SubDialog d={d} night={night} round={subRound} onClose={() => setSubRound(null)} />
+      <SubDialog d={d} night={night} round={subRound} onClose={closeWindow} />
 
       <GameDialog
         d={d}
         game={openGame ? d.games[openGame] : undefined}
-        onClose={() => setOpenGame(null)}
+        onClose={closeWindow}
         onSaved={(g) => league.put("games", g as unknown as { id: string })}
       />
     </main>
@@ -313,12 +421,12 @@ function Scoreboard({
   d,
   onOpen,
   onStart,
-  onSaved,
+  onPick,
 }: {
   d: LeagueData
   onOpen: (nightId: string) => void
   onStart?: (p: StartPrefill) => void
-  onSaved: (n: Night) => void
+  onPick: (n: Night, player: string | null) => Promise<void>
 }) {
   const all = sortedNights(d)
   const thisWeek = weekStart(today())
@@ -350,7 +458,7 @@ function Scoreboard({
 
       <div className="grid items-start gap-3 sm:grid-cols-2">
         {nights.map((n) => (
-          <MatchTile key={n.id} d={d} night={n} onOpen={() => onOpen(n.id)} onSaved={onSaved} />
+          <MatchTile key={n.id} d={d} night={n} onOpen={() => onOpen(n.id)} onPick={onPick} />
         ))}
         {upcoming.map((r) => (
           <section key={r.id} className="bg-card grid gap-3 rounded-2xl border p-4 shadow-xs">
@@ -375,20 +483,67 @@ function Scoreboard({
   )
 }
 
-/** Slides down on a match to show who is keeping score, and lets that player pick their own name. */
-function Scorekeeper({ d, night, onSaved }: { d: LeagueData; night: Night; onSaved: (n: Night) => void }) {
-  const [open, setOpen] = useState(false)
+/** The two teams' players, to pick who keeps score. */
+function ScorerSelect({
+  d,
+  night,
+  value,
+  onPick,
+}: {
+  d: LeagueData
+  night: Night
+  value: string
+  onPick: (player: string | null) => Promise<void>
+}) {
   const [busy, setBusy] = useState(false)
-  const current = night.scorekeeper ?? ""
-  const final = night.status === "final"
-  const panel = `scorekeeper-${night.id}`
+  const teams = [night.away_id, night.home_id]
   const roster = (team: string) =>
     Object.values(d.players)
       .filter((p) => p.team_id === team)
       .sort((a, b) => a.name.localeCompare(b.name))
-  const teams = [night.away_id, night.home_id]
   // Someone who has since changed teams still shows as the scorekeeper.
-  const other = current && !teams.includes(d.players[current]?.team_id ?? "")
+  const other = value && !teams.includes(d.players[value]?.team_id ?? "")
+  return (
+    <NativeSelect
+      aria-label="Keeping score? Pick your name"
+      disabled={busy}
+      value={value}
+      onChange={async (e) => {
+        const id = e.target.value || null
+        setBusy(true)
+        await onPick(id)
+        setBusy(false)
+      }}
+    >
+      <option value="">Keeping score? Pick your name</option>
+      {teams.map((t) => (
+        <optgroup key={t} label={teamName(d, t)}>
+          {roster(t).map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.name}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+      {other && <option value={value}>{playerName(d, value)}</option>}
+    </NativeSelect>
+  )
+}
+
+/** Slides down on a match to show who is keeping score, and lets that player pick their own name. */
+function Scorekeeper({
+  d,
+  night,
+  onPick,
+}: {
+  d: LeagueData
+  night: Night
+  onPick: (n: Night, player: string | null) => Promise<void>
+}) {
+  const [open, setOpen] = useState(false)
+  const current = night.scorekeeper ?? ""
+  const final = night.status === "final"
+  const panel = `scorekeeper-${night.id}`
   return (
     <div className="border-t">
       <button
@@ -421,29 +576,7 @@ function Scorekeeper({ d, night, onSaved }: { d: LeagueData; night: Night; onSav
               )}
             </p>
             {!final && (
-              <NativeSelect
-                aria-label="Keeping score? Pick your name"
-                disabled={busy}
-                value={current}
-                onChange={async (e) => {
-                  setBusy(true)
-                  const r = await setScorekeeper(night.id, e.target.value || null)
-                  if (r.ok && r.data) onSaved(r.data)
-                  setBusy(false)
-                }}
-              >
-                <option value="">Keeping score? Pick your name</option>
-                {teams.map((t) => (
-                  <optgroup key={t} label={teamName(d, t)}>
-                    {roster(t).map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
-                {other && <option value={current}>{playerName(d, current)}</option>}
-              </NativeSelect>
+              <ScorerSelect d={d} night={night} value={current} onPick={(id) => onPick(night, id)} />
             )}
           </div>
         </div>
@@ -485,12 +618,12 @@ function MatchTile({
   d,
   night,
   onOpen,
-  onSaved,
+  onPick,
 }: {
   d: LeagueData
   night: Night
   onOpen: () => void
-  onSaved: (n: Night) => void
+  onPick: (n: Night, player: string | null) => Promise<void>
 }) {
   const games = gamesOf(d, night.id)
   const result = nightResult(d, night.id)
@@ -546,7 +679,7 @@ function MatchTile({
           Score sheet <ChevronRight className="size-3.5" />
         </span>
       </button>
-      <Scorekeeper d={d} night={night} onSaved={onSaved} />
+      <Scorekeeper d={d} night={night} onPick={onPick} />
     </section>
   )
 }
@@ -601,6 +734,7 @@ function RoundCard({
   onTimeout,
   toLeft,
   onSub,
+  locked,
   children,
 }: {
   title: string
@@ -613,6 +747,8 @@ function RoundCard({
   onTimeout?: (g: Game, side: Side) => void
   toLeft?: [number, number]
   onSub?: () => void
+  /** Nobody on this phone is keeping score, so nothing can be entered. */
+  locked?: boolean
   children?: ReactNode
 }) {
   const home = teamName(d, night.home_id)
@@ -648,11 +784,13 @@ function RoundCard({
         />
       ))}
 
-      {games.flatMap((g) =>
-        g.winner || night.status === "final"
-          ? []
-          : ghostSides(night, g).map((side) => <GhostPicker key={g.id + side} d={d} night={night} games={games} g={g} side={side} />),
-      )}
+      <fieldset disabled={locked} className="contents">
+        {games.flatMap((g) =>
+          g.winner || night.status === "final"
+            ? []
+            : ghostSides(night, g).map((side) => <GhostPicker key={g.id + side} d={d} night={night} games={games} g={g} side={side} />),
+        )}
+      </fieldset>
 
       {rr && night.status !== "final" && <LastGame d={d} night={night} games={games} rr={rr} />}
 
@@ -686,7 +824,9 @@ function RoundCard({
           </div>
         </div>
       )}
-      {children}
+      <fieldset disabled={locked} className="contents">
+        {children}
+      </fieldset>
     </section>
   )
 }

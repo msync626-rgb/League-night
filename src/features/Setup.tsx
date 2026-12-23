@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
+import { ChevronLeft } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -28,9 +29,22 @@ const readPin = () => {
 type Prefill = { home: string; away: string; date: string } | null
 
 /** Starting a night is open to everyone, but only for a match on the schedule: the teams come from the schedule and can't be changed. */
-export function StartPage({ league, onStarted, prefill }: { league: LeagueApi; onStarted: () => void; prefill?: Prefill }) {
+export function StartPage({
+  league,
+  onStarted,
+  onBack,
+  prefill,
+}: {
+  league: LeagueApi
+  onStarted: () => void
+  onBack: () => void
+  prefill?: Prefill
+}) {
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
+      <Button variant="ghost" className="-ml-2 justify-self-start px-2" onClick={onBack}>
+        <ChevronLeft /> {prefill ? "Whoops, wrong match" : "Back"}
+      </Button>
       <h2 className="font-display text-3xl sm:text-4xl">Start a night</h2>
       {prefill ? (
         <StartNight d={league.data} onStarted={onStarted} refresh={league.refresh} prefill={prefill} />

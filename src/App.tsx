@@ -26,11 +26,15 @@ const TABS = [
 /** "start" is the start-a-night page, opened from buttons rather than the tab bar. */
 type Tab = (typeof TABS)[number]["id"] | "start"
 
-const fromHash = (): Tab => {
-  const h = window.location.hash.slice(1)
-  if (h === "start") return "start"
-  if (h === "setup") return "admin"
-  return (TABS.find((t) => t.id === h)?.id ?? "tonight") as Tab
+/** What's on screen, kept in the address (like #tonight/<match>) so the phone's back button works. */
+type Route = { tab: Tab; match: string | null }
+
+const fromHash = (): Route => {
+  const [h, match] = window.location.hash.slice(1).split("/")
+  if (h === "start") return { tab: "start", match: null }
+  if (h === "setup") return { tab: "admin", match: null }
+  const tab = (TABS.find((t) => t.id === h)?.id ?? "tonight") as Tab
+  return { tab, match: tab === "tonight" && match ? match : null }
 }
 
 export default function App() {
@@ -40,19 +44,33 @@ export default function App() {
 
 function LeagueApp() {
   const league = useLeague()
-  const [tab, setTab] = useState<Tab>(fromHash)
+  const [{ tab, match }, setRoute] = useState<Route>(fromHash)
   const [prefill, setPrefill] = useState<{ home: string; away: string; date: string } | null>(null)
 
   useEffect(() => {
-    const onHash = () => setTab(fromHash())
-    window.addEventListener("hashchange", onHash)
-    return () => window.removeEventListener("hashchange", onHash)
+    const sync = () => setRoute(fromHash())
+    window.addEventListener("hashchange", sync)
+    window.addEventListener("popstate", sync)
+    return () => {
+      window.removeEventListener("hashchange", sync)
+      window.removeEventListener("popstate", sync)
+    }
   }, [])
 
-  const go = (t: Tab) => {
-    setTab(t)
-    window.history.replaceState(null, "", "#" + t)
+  /** Moves to a page or a match. Each move is a step the back button can undo; replace swaps the current step instead. */
+  const go = (t: Tab, match: string | null = null, replace = false) => {
+    const hash = "#" + t + (match ? "/" + match : "")
+    if (hash !== window.location.hash) {
+      if (replace) window.history.replaceState(window.history.state, "", hash)
+      else window.history.pushState({ inApp: true }, "", hash)
+    }
+    setRoute({ tab: t, match })
     window.scrollTo({ top: 0 })
+  }
+  /** One step back, or to the list of matches if this is the first page they opened. */
+  const back = () => {
+    if (window.history.state?.inApp) window.history.back()
+    else go("tonight", null, true)
   }
 
   return (
@@ -83,6 +101,9 @@ function LeagueApp() {
       {tab === "tonight" && (
         <Tonight
           league={league}
+          match={match}
+          onMatch={(id) => go("tonight", id, match !== null)}
+          onBack={back}
           onAdmin={() => go("admin")}
           onStart={(p) => {
             setPrefill(p)
@@ -107,9 +128,10 @@ function LeagueApp() {
         <StartPage
           league={league}
           prefill={prefill}
+          onBack={back}
           onStarted={() => {
             setPrefill(null)
-            go("tonight")
+            go("tonight", null, true)
           }}
         />
       )}
