@@ -28,17 +28,20 @@ const readPin = () => {
 
 type Prefill = { home: string; away: string; date: string } | null
 
-/** Starting a night is open to everyone, but only for a match on the schedule: the teams come from the schedule and can't be changed. */
+/** Starting a night is open to everyone, but only for a match on the schedule: the teams come from the schedule and can't be changed.
+ * In the Test Bar, any two teams can play. */
 export function StartPage({
   league,
   onStarted,
   onBack,
   prefill,
+  practice,
 }: {
   league: LeagueApi
   onStarted: () => void
   onBack: () => void
   prefill?: Prefill
+  practice?: boolean
 }) {
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
@@ -46,8 +49,10 @@ export function StartPage({
         <ChevronLeft /> {prefill ? "Whoops, wrong match" : "Back"}
       </Button>
       <h2 className="font-display text-3xl sm:text-4xl">Start a night</h2>
-      {prefill ? (
-        <StartNight d={league.data} onStarted={onStarted} refresh={league.refresh} prefill={prefill} />
+      {practice && !league.loaded ? (
+        <p className="text-muted-foreground">Loading the teams…</p>
+      ) : prefill || practice ? (
+        <StartNight d={league.data} onStarted={onStarted} refresh={league.refresh} prefill={prefill ?? null} />
       ) : (
         <p className="text-muted-foreground max-w-prose">
           Nights are started from the schedule. Open Tonight or Schedule and tap Start night on this week's match.

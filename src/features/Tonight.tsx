@@ -127,7 +127,7 @@ export function Tonight({
   const night: Night | undefined = (match && d.nights[match]) || undefined
 
   const hasSchedule = Object.values(d.schedule).some((r) => r.away_id)
-  if (!night && (nights.length > 0 || hasSchedule)) {
+  if (!night && (nights.length > 0 || hasSchedule || (practice && league.loaded))) {
     return (
       <Scoreboard
         d={d}
@@ -469,13 +469,19 @@ function Scoreboard({
             {live ? `${live} match${live === 1 ? "" : "es"} live · ` : ""}{practice
               ? nights.length
                 ? "Tap the match to open it and keep score."
-                : "Tap Start night and pick the lineups, just like league night."
+                : "Pick any two teams and run a night, just like the real thing."
               : "Scores update on their own. Tap a match for the full score sheet."}
           </p>
         </div>
       </div>
 
       {best.length > 0 && <PlayerOfWeek d={d} best={best} soFar={live > 0 || upcoming.length > 0} />}
+
+      {practice && !nights.length && onStart && (
+        <Button size="lg" className="justify-self-start" onClick={() => onStart({ home: "", away: "", date: today() })}>
+          Start night
+        </Button>
+      )}
 
       <div className="grid items-start gap-3 sm:grid-cols-2">
         {nights.map((n) => (

@@ -13,7 +13,6 @@ import { Schedule } from "@/features/Schedule"
 import { NotConfigured } from "@/features/NotConfigured"
 import { Dues } from "@/features/Dues"
 import { resetPractice, usePractice } from "@/lib/practice"
-import { today } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
 
 const TABS = [
@@ -77,7 +76,7 @@ function LeagueApp() {
     if (window.history.state?.inApp) window.history.back()
     else go(to, null, true)
   }
-  const practice = usePractice(league.data.league)
+  const practice = usePractice(league)
   // The test match deletes itself once they're done: on Done, on any other page, or the next time the site opens.
   const inPractice = tab === "practice" || tab === "practice-start"
   useEffect(() => {
@@ -147,7 +146,8 @@ function LeagueApp() {
       {tab === "practice-start" && (
         <StartPage
           league={practice}
-          prefill={PRACTICE_MATCH}
+          prefill={null}
+          practice
           onBack={() => back("practice")}
           onStarted={() => go("practice", null, true)}
         />
@@ -210,14 +210,12 @@ function LeagueApp() {
   )
 }
 
-const PRACTICE_MATCH = { home: "practice-home", away: "practice-away", date: today() }
-
 /** Stays on top of the Test Bar so nobody mistakes it for a real match. */
 function PracticeBanner({ onReset, onDone }: { onReset: () => void; onDone: () => void }) {
   return (
     <div className="bg-accent text-accent-foreground">
       <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
-        <p className="min-w-0 flex-1 basis-52 text-sm">
+        <p className="min-w-0 flex-1 basis-full text-sm sm:basis-52">
           <b>Test Bar.</b> This is a practice match on your phone only. Nothing here counts.
         </p>
         <button className="min-h-9 text-sm font-semibold underline underline-offset-4" onClick={onReset}>

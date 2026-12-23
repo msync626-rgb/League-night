@@ -1,34 +1,18 @@
 import { useMemo, useSyncExternalStore } from "react"
 import type { LeagueApi } from "@/hooks/useLeague"
-import type { Game, GameResult, League, LeagueData, Night, Player, ScheduleRow, Side, Team } from "./types"
-import { today } from "./scoring"
+import type { Game, GameResult, LeagueData, Night, Player, Side, Team } from "./types"
 
 /**
- * The Test Bar: a made-up match for showing people how scoring works.
+ * The Test Bar: a pretend match for showing people how scoring works.
  * It lives only on this phone. Nothing here is ever sent to the league's database, so it can't touch real scores or stats.
  * Every id starts with "practice", which is how api.ts knows to send a tap here instead.
  */
 type Res<T> = { data: T | null; error: { message: string } | null }
 type Store = { nights: Record<string, Night>; games: Record<string, Game> }
 
-const KEY = "league-night-practice"
+const KEY = "league-night-practice-2"
 export const isPractice = (id: string) => id.startsWith("practice")
 
-const team = (id: string, name: string): Team => ({ id, name, bar: "Test Bar", created_at: "" })
-const TEAMS = [team("practice-home", "Test Team 1"), team("practice-away", "Test Team 2")]
-const player = (id: string, name: string, team_id: string, handicap: number): Player => ({ id, name, team_id, handicap, created_at: "" })
-const PLAYERS: Player[] = [
-  player("practice-h1", "Ace", "practice-home", 6.2),
-  player("practice-h2", "Banks", "practice-home", 5.1),
-  player("practice-h3", "Chalky", "practice-home", 4.4),
-  player("practice-h4", "Dice", "practice-home", 3.6),
-  player("practice-h5", "Eddie", "practice-home", 5.0),
-  player("practice-a1", "Frankie", "practice-away", 5.8),
-  player("practice-a2", "Gus", "practice-away", 5.5),
-  player("practice-a3", "Hustle", "practice-away", 4.0),
-  player("practice-a4", "Iggy", "practice-away", 3.2),
-  player("practice-a5", "Jinx", "practice-away", 4.7),
-]
 const byId = <T extends { id: string }>(rows: T[]) => Object.fromEntries(rows.map((r) => [r.id, r])) as Record<string, T>
 
 const EMPTY: Store = { nights: {}, games: {} }
@@ -41,6 +25,10 @@ function load(): Store {
 }
 let store = load()
 let maxTimeouts = 10
+/** The league's players, under practice ids, so their handicaps can be looked up. */
+let people: Record<string, Player> = {}
+/** A real team's or player's id, marked as practice. */
+export const practiceId = (id: string) => `practice-${id}`
 const listeners = new Set<() => void>()
 function set(next: Store) {
   store = next
@@ -63,34 +51,35 @@ export const resetPractice = () => {
   if (Object.keys(store.nights).length) set(EMPTY)
 }
 
-/** The practice match in the same shape as the real league, so the same screens can show it. Uses the league's own rules. */
-export function usePractice(rules: League | null): LeagueApi {
+/**
+ * The practice match in the same shape as the real league, so the same screens can show it.
+ * It borrows the league's teams, players, handicaps and rules, copied under practice ids so the real ones are never touched.
+ */
+export function usePractice(league: LeagueApi): LeagueApi {
   const s = useSyncExternalStore(subscribe, () => store)
+  const { teams, players, league: rules } = league.data
+  const cast = useMemo(() => {
+    const t = Object.values(teams).map((x): Team => ({ ...x, id: practiceId(x.id), bar: "Test Bar" }))
+    const p = Object.values(players).map((x): Player => ({ ...x, id: practiceId(x.id), team_id: x.team_id && practiceId(x.team_id) }))
+    return { teams: byId(t), players: byId(p) }
+  }, [teams, players])
+  people = cast.players
   maxTimeouts = rules?.timeouts ?? 10
   return useMemo(() => {
-    const row: ScheduleRow = {
-      id: "practice-week",
-      season: "Practice",
-      week: 1,
-      date: today(),
-      home_id: "practice-home",
-      away_id: "practice-away",
-    }
     const base = { id: 1, hcp_to: "lower" as const, round_points: 2, eb_bonus: 3, night_bonus: 3, timeouts: 10, min_pct: 40 }
     const data: LeagueData = {
       history: [],
       teamHistory: [],
       league: { ...base, ...rules, season: "Practice" },
-      teams: byId(TEAMS),
-      players: byId(PLAYERS),
+      ...cast,
       nights: s.nights,
       games: s.games,
-      schedule: { [row.id]: row },
+      schedule: {},
       dues: {},
     }
     // Saves already land in the store, so there's nothing to add or reload.
-    return { data, loaded: true, status: "live", put: () => {}, refresh: async () => {} }
-  }, [s, rules])
+    return { data, loaded: league.loaded, status: "live", put: () => {}, refresh: async () => {} }
+  }, [s, rules, cast, league.loaded])
 }
 
 /* ---------- The same actions a real match has, following the same rules ---------- */
@@ -98,7 +87,7 @@ export function usePractice(rules: League | null): LeagueApi {
 const ok = <T,>(data: T): Promise<Res<T>> => Promise.resolve({ data, error: null })
 const no = <T,>(message: string): Promise<Res<T>> => Promise.resolve({ data: null, error: { message } })
 const now = () => new Date().toISOString()
-const hcp = (id: string) => PLAYERS.find((p) => p.id === id)?.handicap ?? 0
+const hcp = (id: string) => Number(people[id]?.handicap ?? 0)
 const flip = (s: Side): Side => (s === "home" ? "away" : "home")
 
 function patchNight(id: string, change: Partial<Night>): Promise<Res<Night>> {
