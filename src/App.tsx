@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react"
-import { Banknote, CalendarDays, CircleDot, Contact as ContactIcon, ListOrdered, LockKeyhole, Trophy, Users } from "lucide-react"
+import { CalendarDays, CircleDot, Contact as ContactIcon, ListOrdered, LockKeyhole, Users } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { EightBall } from "@/components/EightBall"
 import { configured } from "@/lib/supabase"
@@ -20,16 +20,21 @@ const TABS = [
   { id: "tonight", label: "Tonight", icon: CircleDot },
   { id: "schedule", label: "Schedule", icon: CalendarDays },
   { id: "standings", label: "Standings", icon: ListOrdered },
-  { id: "lcq", label: "LCQ", icon: Trophy },
   { id: "players", label: "Players", icon: Users },
-  { id: "dues", label: "Dues", icon: Banknote },
   { id: "contacts", label: "Contacts", icon: ContactIcon },
-  { id: "admin", label: "Admin", icon: LockKeyhole },
 ] as const satisfies readonly { id: string; label: string; icon: ComponentType<{ className?: string }> }[]
 /** Pages opened from buttons on the Tonight page rather than the tab bar: starting a night, and the Test Bar's practice match. */
 const UNDER_TONIGHT = ["start", "practice", "practice-start"] as const
-type Tab = (typeof TABS)[number]["id"] | (typeof UNDER_TONIGHT)[number]
-const tabOf = (t: Tab) => ((UNDER_TONIGHT as readonly string[]).includes(t) ? "tonight" : t)
+/** The Standings tab holds three pages, switched with the buttons at the top of each. */
+const UNDER_STANDINGS = [
+  { id: "standings", label: "Standings" },
+  { id: "lcq", label: "LCQ bracket" },
+  { id: "dues", label: "Dues" },
+] as const
+type Tab = (typeof TABS)[number]["id"] | (typeof UNDER_TONIGHT)[number] | (typeof UNDER_STANDINGS)[number]["id"] | "admin"
+const inStandings = (t: Tab) => UNDER_STANDINGS.some((p) => p.id === t)
+/** Which tab lights up for a page. Admin has its own button in the top bar, so no tab does. */
+const tabOf = (t: Tab): Tab => ((UNDER_TONIGHT as readonly string[]).includes(t) ? "tonight" : inStandings(t) ? "standings" : t)
 
 /** What's on screen, kept in the address (like #tonight/<match>) so the phone's back button works. */
 type Route = { tab: Tab; match: string | null }
@@ -38,8 +43,8 @@ const fromHash = (): Route => {
   const [h, match] = window.location.hash.slice(1).split("/")
   if (h === "start" || h === "practice-start") return { tab: h, match: null }
   if (h === "practice") return { tab: h, match: match || null }
-  if (h === "setup") return { tab: "admin", match: null }
-  const tab = (TABS.find((t) => t.id === h)?.id ?? "tonight") as Tab
+  if (h === "admin" || h === "setup") return { tab: "admin", match: null }
+  const tab: Tab = [...TABS, ...UNDER_STANDINGS].find((t) => t.id === h)?.id ?? "tonight"
   return { tab, match: tab === "tonight" && match ? match : null }
 }
 
@@ -90,7 +95,7 @@ function LeagueApp() {
       <header className="rail-bar bg-rail/95 sticky top-0 z-40 border-b-2 border-black/25 shadow-md shadow-black/30 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4">
           <EightBall className="size-7 shrink-0" />
-          <span className="min-w-0 truncate text-[13px] font-bold tracking-wide sm:text-[17px]">INDEPENDENT BILLIARDS LEAGUE</span>
+          <span className="min-w-0 text-[13px] leading-tight font-bold tracking-wide sm:truncate sm:text-[17px]">INDEPENDENT BILLIARDS LEAGUE</span>
           <LiveDot status={league.status} season={league.data.league?.season} />
           <nav className="ml-auto hidden gap-1 md:flex" aria-label="Main">
             {TABS.map((t) => (
@@ -107,8 +112,39 @@ function LeagueApp() {
               </button>
             ))}
           </nav>
+          <button
+            onClick={() => go("admin")}
+            aria-current={tab === "admin" ? "page" : undefined}
+            className={cn(
+              "ml-auto flex h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-sm font-medium transition-colors md:ml-0 md:h-9",
+              tab === "admin" ? "bg-foreground text-background border-transparent" : "border-foreground/40 hover:bg-foreground/10",
+            )}
+          >
+            <LockKeyhole className="size-4" />
+            Admin
+          </button>
         </div>
       </header>
+
+      {inStandings(tab) && (
+        <nav aria-label="Standings pages" className="mx-auto max-w-5xl px-4 pt-4">
+          <div className="bg-card grid grid-cols-3 gap-1 rounded-full border p-1 sm:max-w-md">
+            {UNDER_STANDINGS.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => go(p.id)}
+                aria-current={tab === p.id ? "page" : undefined}
+                className={cn(
+                  "h-10 rounded-full px-2 text-sm font-medium transition-colors",
+                  tab === p.id ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
 
       {tab === "tonight" && (
         <Tonight
@@ -187,7 +223,7 @@ function LeagueApp() {
         aria-label="Main"
         className="bg-background/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-8">
+        <div className="mx-auto grid max-w-lg grid-cols-5">
           {TABS.map((t) => {
             const Icon = t.icon
             const on = tabOf(tab) === t.id
@@ -197,7 +233,7 @@ function LeagueApp() {
                 onClick={() => go(t.id)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex h-16 min-w-0 flex-col items-center justify-center gap-1 text-[9px] font-medium tracking-tight sm:text-[10px]",
+                  "flex h-16 min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-medium",
                   on ? "text-primary" : "text-muted-foreground",
                 )}
               >

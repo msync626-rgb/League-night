@@ -8,7 +8,7 @@ import { setPaid, setTeamSeasonFee } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 /**
- * Dues for each night and the season. On the Dues tab it's read-only. On the Admin page (with the PIN) payments can be
+ * Dues for each night and the season. On the Dues page (under Standings) it's read-only. On the Admin page (with the PIN) payments can be
  * marked paid.
  */
 export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
