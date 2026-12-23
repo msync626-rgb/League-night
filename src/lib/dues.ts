@@ -19,6 +19,12 @@ export interface DuesLine {
   paid: boolean
 }
 
+/** Matches that count for dues: every one started since dues were last cleared, newest first. */
+export function duesNights(d: LeagueData) {
+  const from = d.league?.dues_cleared_at ? Date.parse(d.league.dues_cleared_at) : null
+  return sortedNights(d).filter((n) => from === null || Date.parse(n.created_at) > from)
+}
+
 /** What each player owes for one night on one side, from the games they've played (scored) so far. */
 export function nightDues(d: LeagueData, nightId: string, side: Side) {
   const night = d.nights[nightId]
@@ -61,6 +67,7 @@ export interface Balance {
 /** Each team's season fee: $10 for every player on it now. If players join after it's paid, the rest shows as owed. */
 export function teamSeasonFees(d: LeagueData) {
   const season = d.league?.season ?? ""
+  if (d.league?.dues_cleared_season === season) return []
   return sortedTeams(d)
     .map((t) => {
       const players = Object.values(d.players).filter((p) => p.team_id === t.id).length
@@ -74,7 +81,7 @@ export function teamSeasonFees(d: LeagueData) {
 /** Season totals: what each team owes the league and what each player owes their team. */
 export function seasonDues(d: LeagueData) {
   const season = d.league?.season ?? ""
-  const nights = sortedNights(d).filter((n) => !season || n.season === season)
+  const nights = duesNights(d).filter((n) => !season || n.season === season)
   const teams = new Map<string, Balance>()
   const players = new Map<string, Balance>()
   const add = (m: Map<string, Balance>, id: string, name: string, team: string, owed: number, paid: boolean) => {

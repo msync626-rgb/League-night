@@ -971,3 +971,8 @@ end $$;
 
 grant execute on function public.admin_save_contact(text, uuid, text, text, text, uuid, text, text, text, text),
   public.admin_remove_contact(text, uuid) to anon, authenticated;
+
+-- Clearing dues: dues can be cleared without touching any scores.
+-- Matches started before dues_cleared_at owe nothing, and the season fee is cleared for dues_cleared_season.
+alter table public.league add column if not exists dues_cleared_at timestamptz;
+alter table public.league add column if not exists dues_cleared_season text;

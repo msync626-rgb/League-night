@@ -2,8 +2,8 @@ import { useMemo, useState, type ReactNode } from "react"
 import { Check } from "lucide-react"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueData, Side } from "@/lib/types"
-import { fmtDate, sortedNights, teamName } from "@/lib/scoring"
-import { FEE, SEASON_FEE, money, nightDues, seasonDues, teamSeasonFees, type Balance } from "@/lib/dues"
+import { fmtDate, teamName } from "@/lib/scoring"
+import { FEE, SEASON_FEE, duesNights, money, nightDues, seasonDues, teamSeasonFees, type Balance } from "@/lib/dues"
 import { setPaid, setTeamSeasonFee } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils"
  */
 export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
   const editable = !!pin
-  const nights = useMemo(() => sortedNights(d), [d])
+  const nights = useMemo(() => duesNights(d), [d])
   const [picked, setPicked] = useState<string | null>(null)
   const night = (picked && d.nights[picked]) || nights.find((n) => n.status !== "final") || nights[0]
   const season = useMemo(() => seasonDues(d), [d])
@@ -98,15 +98,17 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
           </div>
         </section>
       ) : (
-        <p className="text-muted-foreground">No nights yet. Dues show up once games are scored.</p>
+        <p className="text-muted-foreground">Nothing owed right now. Dues show up once the next match is scored.</p>
       )}
 
       {/* ---------- Season: teams ---------- */}
+      {night && (
       <section className="grid gap-2">
         <h3 className="font-display text-xl">Teams</h3>
         <BalanceTable rows={season.teams} empty="No team dues yet." />
         {totalDue > 0 && <p className="text-muted-foreground text-sm">Teams still owe the league {money(totalDue)} in all.</p>}
       </section>
+      )}
 
 
       {/* ---------- Season fee, one line per team (Admin only) ---------- */}

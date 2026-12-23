@@ -9,6 +9,9 @@ export interface League {
   eb_bonus: number
   night_bonus: number
   timeouts: number
+  /** Matches started before this owe no dues, and this season's fee is cleared. */
+  dues_cleared_at?: string | null
+  dues_cleared_season?: string | null
   /** Percent of the season's possible games a player needs to rank ahead of players with fewer. */
   min_pct: number
 }
