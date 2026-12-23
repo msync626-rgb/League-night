@@ -44,6 +44,16 @@ export function sortedNights(d: LeagueData): Night[] {
 export const teamName = (d: LeagueData, id: string | null | undefined) => (id && d.teams[id]?.name) || "Team"
 export const playerName = (d: LeagueData, id: string | null | undefined) => (id && d.players[id]?.name) || "Player"
 
+/** Players who go by one name on the score sheet. */
+const ONE_NAME: Record<string, string> = { "Caleb Henry": "Caleb" }
+
+/** First name and last initial ("Brandon M."), so names fit the score sheet on a phone. */
+export const shortName = (d: LeagueData, id: string | null | undefined) => {
+  const full = playerName(d, id).trim()
+  const parts = full.split(/\s+/)
+  return ONE_NAME[full] ?? (parts.length > 1 ? `${parts[0]} ${parts[parts.length - 1][0]}.` : full)
+}
+
 export interface RoundResult {
   round: number
   games: number

@@ -15,6 +15,7 @@ import {
   playerName,
   playerOfWeek,
   points,
+  shortName,
   sortedNights,
   teamName,
   timeoutsLeft,
@@ -837,10 +838,10 @@ function RoundCard({
 
   return (
     <section className="bg-card overflow-hidden rounded-2xl border shadow-xs">
-      <div className="grid grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 py-2.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_2.5rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 py-2.5">
         <h3 className="font-semibold">{title}</h3>
-        <span className="text-center">{breaking === "home" && breakTag}</span>
-        <span className="text-center">{breaking === "away" && breakTag}</span>
+        <span className="flex justify-center">{breaking === "home" && breakTag}</span>
+        <span className="flex justify-center">{breaking === "away" && breakTag}</span>
         <span className="flex justify-end">
           {onSub && (
             <Button variant="outline" size="sm" className="-my-1" onClick={onSub}>
@@ -885,12 +886,12 @@ function RoundCard({
           {rr.ebBy.map((x, i) => (
             <Row
               key={i}
-              label={`8 on the break (${playerName(d, x.player)})`}
+              label={`8 on the break (${shortName(d, x.player)})`}
               a={x.side === "home" ? `+${fmt(d.league?.eb_bonus ?? 3)}` : ""}
               b={x.side === "away" ? `+${fmt(d.league?.eb_bonus ?? 3)}` : ""}
             />
           ))}
-          <div className="bg-muted/60 grid grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 px-3 py-2.5">
+          <div className="bg-muted/60 grid grid-cols-[minmax(0,1fr)_2.5rem_2.5rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 px-3 py-2.5">
             <span className="text-muted-foreground text-xs">
               {rr.winner ? (rr.winner === "tie" ? "Tied round" : `${rr.winner === "home" ? home : away} win the round`) : "Round total"}
             </span>
@@ -930,7 +931,7 @@ function LastGame({ d, night, games, rr }: { d: LeagueData; night: Night; games:
 
 function Row({ label, left, right, a, b, muted }: { label: string; left?: string; right?: string; a?: string; b?: string; muted?: boolean }) {
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 py-1.5">
+    <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_2.5rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 py-1.5">
       {left !== undefined ? (
         <>
           <span className="text-muted-foreground text-right text-xs">{left}</span>
@@ -1007,21 +1008,23 @@ function GameRow({
           setBusy(null)
         }}
         className={cn(
-          "flex h-8 shrink-0 items-center gap-0.5 rounded-full border px-2 text-[11px] font-semibold transition-colors disabled:opacity-40",
+          "flex h-8 min-w-8 shrink-0 items-center justify-center gap-0.5 rounded-full border px-1.5 text-[11px] sm:px-2 font-semibold transition-colors disabled:opacity-40",
           to > 0 ? "border-loss/50 bg-loss/10 text-loss" : "text-muted-foreground hover:text-foreground hover:border-foreground/40",
         )}
       >
         <Timer className="size-3.5" />
-        {to > 0 ? to : "TO"}
+        {to > 0 ? to : <span className="hidden sm:inline">TO</span>}
       </button>
     )
   }
   const name = (pid: string, hcp: number, side: Side) => (
-    <span className="truncate">
-      {ghosts.includes(side) && <span className="text-muted-foreground text-xs">Ghost · </span>}
-      {sub(pid, side) && <span className="text-muted-foreground text-xs">Sub · </span>}
-      {playerName(d, pid)}
-      <span className="text-muted-foreground"> ({Number(hcp).toFixed(1)})</span>
+    <span className="min-w-0 leading-tight" title={playerName(d, pid)}>
+      <span className="block break-words">{shortName(d, pid)}</span>
+      <span className="text-muted-foreground block text-xs">
+        {ghosts.includes(side) && "Ghost · "}
+        {sub(pid, side) && "Sub · "}
+        {Number(hcp).toFixed(1)}
+      </span>
     </span>
   )
   return (
@@ -1035,9 +1038,9 @@ function GameRow({
           onOpen()
         }
       }}
-      className="hover:bg-muted/60 focus-visible:bg-muted grid min-h-12 w-full cursor-pointer grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-3 text-left text-sm outline-none"
+      className="hover:bg-muted/60 focus-visible:bg-muted grid min-h-12 w-full cursor-pointer grid-cols-[minmax(0,1fr)_2.5rem_2.5rem_minmax(0,1fr)] sm:grid-cols-[minmax(0,1fr)_3.25rem_3.25rem_minmax(0,1fr)] items-center gap-x-1 border-b px-2 text-left text-[13px] outline-none sm:px-3 sm:text-sm"
     >
-      <span className="flex min-w-0 items-center justify-end gap-1.5 text-right">
+      <span className="flex min-w-0 items-center justify-end gap-1 text-right sm:gap-1.5">
         {toButton("home", tos(g, "home"))}
         {name(g.home_p, g.home_hcp, "home")}
       </span>
@@ -1049,7 +1052,7 @@ function GameRow({
         {g.winner ? a : "–"}
         {mark("away")}
       </span>
-      <span className="flex min-w-0 items-center gap-1.5">
+      <span className="flex min-w-0 items-center gap-1 sm:gap-1.5">
         {name(g.away_p, g.away_hcp, "away")}
         {toButton("away", tos(g, "away"))}
       </span>

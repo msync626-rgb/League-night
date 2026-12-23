@@ -15,7 +15,7 @@ const choice =
 
 /**
  * Sub a player out starting at one round, once the match has started. Subs come from the team's own roster.
- * The sub takes that player's unplayed games from this round on, or just this round. Scored games stay with the original player.
+ * The sub stays in for the rest of the night, taking that player's unplayed games from this round on. Scored games stay with the original player.
  */
 export function SubDialog({
   d,
@@ -32,7 +32,6 @@ export function SubDialog({
   const [side, setSide] = useState<Side>("home")
   const [out, setOut] = useState("")
   const [inn, setInn] = useState("")
-  const [rest, setRest] = useState(true)
   const [busy, setBusy] = useState(false)
   const open = round !== null
   const r = round ?? 1
@@ -42,14 +41,13 @@ export function SubDialog({
       setSide("home")
       setOut("")
       setInn("")
-      setRest(r < 5)
     }
   }, [open, r])
 
   const team = (s: Side) => (s === "home" ? night.home_id : night.away_id)
   const pid = (g: { home_p: string; away_p: string }) => (side === "home" ? g.home_p : g.away_p)
   const all = gamesOf(d, night.id)
-  const inRange = (round: number) => (rest ? round >= r : round === r)
+  const inRange = (round: number) => round >= r
 
   // Players on this side with an unplayed game in this round.
   const thisRound = all.filter((g) => g.round === r && !g.winner)
@@ -95,8 +93,8 @@ export function SubDialog({
         <DialogHeader>
           <DialogTitle>Put in a sub · Round {r}</DialogTitle>
           <DialogDescription>
-            Pick a player from the team's own roster. The sub's handicap is used. Games already scored stay with the original
-            player.
+            Pick a player from the team's own roster. They stay in for the rest of the night, and their handicap is used. Games
+            already scored stay with the original player.
           </DialogDescription>
         </DialogHeader>
 
@@ -147,32 +145,6 @@ export function SubDialog({
             ))}
           </NativeSelect>
         </section>
-
-        {r < 5 && (
-          <section className="grid gap-2">
-            <p className="font-semibold">For how long?</p>
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  [true, "Rest of the night"],
-                  [false, `Just round ${r}`],
-                ] as const
-              ).map(([v, label]) => (
-                <button
-                  key={label}
-                  data-on={rest === v}
-                  onClick={() => {
-                    setRest(v)
-                    setInn("")
-                  }}
-                  className={cn("min-h-12 rounded-lg px-2 font-semibold", choice)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
 
         {out && inn && (
           <div className="bg-muted rounded-lg p-3 text-sm">
