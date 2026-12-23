@@ -1,5 +1,5 @@
 import { useEffect, useState, type ComponentType } from "react"
-import { Banknote, CalendarDays, CircleDot, ListOrdered, LockKeyhole, Trophy, Users } from "lucide-react"
+import { Banknote, CalendarDays, CircleDot, Contact as ContactIcon, ListOrdered, LockKeyhole, Trophy, Users } from "lucide-react"
 import { Toaster } from "@/components/ui/sonner"
 import { EightBall } from "@/components/EightBall"
 import { configured } from "@/lib/supabase"
@@ -12,6 +12,7 @@ import { Bracket } from "@/features/Bracket"
 import { Schedule } from "@/features/Schedule"
 import { NotConfigured } from "@/features/NotConfigured"
 import { Dues } from "@/features/Dues"
+import { Contacts } from "@/features/Contacts"
 import { resetPractice, usePractice } from "@/lib/practice"
 import { cn } from "@/lib/utils"
 
@@ -22,6 +23,7 @@ const TABS = [
   { id: "lcq", label: "LCQ", icon: Trophy },
   { id: "players", label: "Players", icon: Users },
   { id: "dues", label: "Dues", icon: Banknote },
+  { id: "contacts", label: "Contacts", icon: ContactIcon },
   { id: "admin", label: "Admin", icon: LockKeyhole },
 ] as const satisfies readonly { id: string; label: string; icon: ComponentType<{ className?: string }> }[]
 /** Pages opened from buttons on the Tonight page rather than the tab bar: starting a night, and the Test Bar's practice match. */
@@ -177,6 +179,7 @@ function LeagueApp() {
         />
       )}
       {tab === "dues" && <Dues data={league.data} />}
+      {tab === "contacts" && <Contacts d={league.data} />}
       {tab === "admin" && <Admin league={league} />}
 
       {/* Phone tab bar */}
@@ -184,7 +187,7 @@ function LeagueApp() {
         aria-label="Main"
         className="bg-background/90 fixed inset-x-0 bottom-0 z-40 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
       >
-        <div className="mx-auto grid max-w-lg grid-cols-7">
+        <div className="mx-auto grid max-w-lg grid-cols-8">
           {TABS.map((t) => {
             const Icon = t.icon
             const on = tabOf(tab) === t.id
@@ -194,7 +197,7 @@ function LeagueApp() {
                 onClick={() => go(t.id)}
                 aria-current={on ? "page" : undefined}
                 className={cn(
-                  "flex h-16 min-w-0 flex-col items-center justify-center gap-1 text-[10px] font-medium",
+                  "flex h-16 min-w-0 flex-col items-center justify-center gap-1 text-[9px] font-medium tracking-tight sm:text-[10px]",
                   on ? "text-primary" : "text-muted-foreground",
                 )}
               >
@@ -244,7 +247,7 @@ function LiveDot({ status, season }: { status: Status; season?: string }) {
           status === "live" ? "bg-win" : status === "connecting" ? "bg-accent" : "bg-destructive",
         )}
       />
-      <span className="sr-only sm:not-sr-only">{label}</span>
+      <span className="sr-only sm:not-sr-only md:sr-only">{label}</span>
     </span>
   )
 }

@@ -1,7 +1,7 @@
 import { toast } from "sonner"
 import { supabase } from "./supabase"
 import { done, isPractice, practice } from "./practice"
-import type { Game, GameResult, Night, Side } from "./types"
+import type { Contact, Game, GameResult, Night, Side } from "./types"
 
 type Res<T> = { data: T | null; error: { message: string } | null }
 
@@ -163,6 +163,26 @@ export const setSeasonFee = (pin: string, season: string, player: string, amount
     sb().rpc("admin_set_season_fee", { p_pin: pin, p_season: season, p_player: player, p_amount: amount, p_paid: paid }),
   )
 export const deleteNight = (pin: string, id: string) => run<null>(sb().rpc("admin_delete_night", { p_pin: pin, p_id: id }))
+
+/* ---------- Contacts ---------- */
+
+export const getContacts = () => run<Contact[]>(sb().from("contacts").select("*").order("sort"))
+export const saveContact = (pin: string, c: Omit<Contact, "id" | "sort"> & { id: string | null }) =>
+  run<string>(
+    sb().rpc("admin_save_contact", {
+      p_pin: pin,
+      p_id: c.id,
+      p_kind: c.kind,
+      p_name: c.name,
+      p_role: c.kind === "league" ? c.role : "",
+      p_team: c.kind === "captain" ? c.team_id : null,
+      p_bar: c.kind === "bar" ? c.bar : "",
+      p_address: c.kind === "bar" ? c.address : "",
+      p_phone: c.phone,
+      p_email: c.email,
+    }),
+  )
+export const removeContact = (pin: string, id: string) => run<null>(sb().rpc("admin_remove_contact", { p_pin: pin, p_id: id }))
 
 /* ---------- Last chance qualifier ---------- */
 

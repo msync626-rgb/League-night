@@ -149,6 +149,20 @@ export interface DuesPaid {
   paid_at: string
 }
 
+/** Someone or somewhere on the Contacts page. */
+export interface Contact {
+  id: string
+  kind: "league" | "bar" | "captain"
+  name: string
+  role: string
+  team_id: string | null
+  bar: string
+  address: string
+  phone: string
+  email: string
+  sort: number
+}
+
 export interface LeagueData {
   history: PlayerHistory[]
   teamHistory: TeamHistory[]

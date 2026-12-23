@@ -12,6 +12,7 @@ import type { LeagueData, Player, Team } from "@/lib/types"
 import { makeSchedule } from "@/lib/schedule"
 import { fmtDate, roster, sortedNights, sortedTeams, teamName, today } from "@/lib/scoring"
 import * as api from "@/lib/api"
+import { ContactsAdmin } from "./Contacts"
 import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
 import { Dues } from "./Dues"
 
@@ -74,6 +75,7 @@ export function Admin({ league }: { league: LeagueApi }) {
           <TeamsAndPlayers d={d} pin={pin} />
           <HandicapReview d={d} pin={pin} />
           <Dues data={d} pin={pin} />
+          <ContactsAdmin d={d} pin={pin} />
           <Rules d={d} pin={pin} />
           <ScheduleMaker d={d} pin={pin} />
           <Nights d={d} pin={pin} />
