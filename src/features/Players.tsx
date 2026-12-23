@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react"
+import { Fragment, useMemo, useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import type { LeagueData } from "@/lib/types"
-import { fmtDate, playerName, playerStats, rankingMinimum, type PlayerRow } from "@/lib/scoring"
+import { fmtDate, playerName, playerStats, rankingMinimum, statSeasons, type PlayerRow } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
 import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
 import { money, seasonDues } from "@/lib/dues"
@@ -35,12 +35,19 @@ const COLS: [Key, string][] = [
 ]
 
 export function Players({ data }: { data: LeagueData }) {
-  const [scope, setScope] = useState<"career" | "season">("career")
+  const [scope, setScope] = useState<"career" | "season">("season")
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<{ k: Key; dir: 1 | -1 }>({ k: "pct", dir: -1 })
   const [open, setOpen] = useState<string | null>(null)
 
   const all = useMemo(() => playerStats(data, scope), [data, scope])
+  // Each player's record season by season, newest first. Shown with their career numbers.
+  const bySeason = useMemo(() => {
+    const m = new Map<string, { season: string; r: PlayerRow }[]>()
+    for (const season of statSeasons(data))
+      for (const r of playerStats(data, "season", season)) if (r.gp > 0) m.set(r.id, [...(m.get(r.id) ?? []), { season, r }])
+    return m
+  }, [data])
   const req = useMemo(() => rankingMinimum(data, scope), [data, scope])
   const qualified = (r: PlayerRow) => r.gp > 0 && r.gp >= req.min
   const hcp = (r: PlayerRow) => Number(data.players[r.id]?.handicap ?? 0)
@@ -107,9 +114,16 @@ export function Players({ data }: { data: LeagueData }) {
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
       <h2 className="font-display text-3xl sm:text-4xl">{lead ? `${lead.name} leads at ${(lead.pct * 100).toFixed(1)}%` : "Players"}</h2>
+      <p className="text-muted-foreground mt-1">
+        {scope === "season"
+          ? data.league?.season
+            ? `This season: ${data.league.season}`
+            : "This season"
+          : "Career: all seasons added up, with each season's record below"}
+      </p>
       <div className="my-4 flex flex-wrap gap-2">
         <div className="flex gap-1.5">
-          {(["career", "season"] as const).map((s) => (
+          {(["season", "career"] as const).map((s) => (
             <Button key={s} variant={scope === s ? "default" : "outline"} onClick={() => setScope(s)}>
               {s === "career" ? "Career" : "This season"}
             </Button>
@@ -192,6 +206,19 @@ export function Players({ data }: { data: LeagueData }) {
                   </div>
                 ))}
               </div>
+              {scope === "career" && (bySeason.get(r.id)?.length ?? 0) > 0 && (
+                <ul className="num mt-2 border-t pt-1.5 text-sm" aria-label={`${r.name}, season by season`}>
+                  {bySeason.get(r.id)!.map(({ season, r: s }) => (
+                    <li key={season} className="flex items-baseline gap-3 py-0.5">
+                      <span className="min-w-0 flex-1 truncate">{season || "Season"}</span>
+                      <span className="font-semibold">
+                        {s.w}–{s.l}
+                      </span>
+                      <span className="text-muted-foreground w-14 text-right">{(s.pct * 100).toFixed(1)}%</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )
         })}
@@ -226,38 +253,64 @@ export function Players({ data }: { data: LeagueData }) {
             </TableRow>
           ) : (
             rows.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell className="text-muted-foreground text-right">{rankOf.get(r.id)}</TableCell>
-                <TableCell>
-                  <button
-                    className="min-h-10 font-semibold underline decoration-border underline-offset-4"
-                    onClick={() => setOpen(r.id)}
-                  >
-                    {r.name}
-                  </button>
-                  {duesBar(r.id)}
-                </TableCell>
-                <TableCell>{r.team}</TableCell>
-                <TableCell className="text-right whitespace-nowrap">
-                  {hcp(r).toFixed(1)}
-                  {arrow(r.id)}
-                </TableCell>
-                <TableCell className="text-right">{r.nights}</TableCell>
-                <TableCell className={cn("text-right", r.gp < req.min && "text-muted-foreground")}>{r.gp}</TableCell>
-                <TableCell className="text-win text-right">{r.w}</TableCell>
-                <TableCell className="text-loss text-right">{r.l}</TableCell>
-                <TableCell className="text-right font-semibold">{r.gp ? `${(r.pct * 100).toFixed(1)}%` : "–"}</TableCell>
-                <TableCell className="text-right">{r.pts}</TableCell>
-                <TableCell className="text-right">{r.pa}</TableCell>
-                <TableCell className="text-right">{r.gp ? `${(r.gmPct * 100).toFixed(1)}%` : "–"}</TableCell>
-                <TableCell className="text-right">{r.shut}</TableCell>
-                <TableCell className="text-right">{r.br}</TableCell>
-                <TableCell className="text-right">{r.tr}</TableCell>
-                <TableCell className="text-right">{r.eb}</TableCell>
-                <TableCell className="text-right">{r.mvp}</TableCell>
-                <TableCell className="text-right">{r.e8}</TableCell>
-                <TableCell className="text-right">{r.s8}</TableCell>
-              </TableRow>
+              <Fragment key={r.id}>
+                <TableRow className={cn(scope === "career" && "border-0")}>
+                  <TableCell className="text-muted-foreground text-right">{rankOf.get(r.id)}</TableCell>
+                  <TableCell>
+                    <button
+                      className="min-h-10 font-semibold underline decoration-border underline-offset-4"
+                      onClick={() => setOpen(r.id)}
+                    >
+                      {r.name}
+                    </button>
+                    {duesBar(r.id)}
+                  </TableCell>
+                  <TableCell>{r.team}</TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    {hcp(r).toFixed(1)}
+                    {arrow(r.id)}
+                  </TableCell>
+                  <TableCell className="text-right">{r.nights}</TableCell>
+                  <TableCell className={cn("text-right", r.gp < req.min && "text-muted-foreground")}>{r.gp}</TableCell>
+                  <TableCell className="text-win text-right">{r.w}</TableCell>
+                  <TableCell className="text-loss text-right">{r.l}</TableCell>
+                  <TableCell className="text-right font-semibold">{r.gp ? `${(r.pct * 100).toFixed(1)}%` : "–"}</TableCell>
+                  <TableCell className="text-right">{r.pts}</TableCell>
+                  <TableCell className="text-right">{r.pa}</TableCell>
+                  <TableCell className="text-right">{r.gp ? `${(r.gmPct * 100).toFixed(1)}%` : "–"}</TableCell>
+                  <TableCell className="text-right">{r.shut}</TableCell>
+                  <TableCell className="text-right">{r.br}</TableCell>
+                  <TableCell className="text-right">{r.tr}</TableCell>
+                  <TableCell className="text-right">{r.eb}</TableCell>
+                  <TableCell className="text-right">{r.mvp}</TableCell>
+                  <TableCell className="text-right">{r.e8}</TableCell>
+                  <TableCell className="text-right">{r.s8}</TableCell>
+                </TableRow>
+                {scope === "career" &&
+                  bySeason.get(r.id)?.map(({ season, r: s }, i, list) => (
+                    <TableRow key={season} className={cn("text-muted-foreground bg-muted/40 text-xs", i < list.length - 1 && "border-0")}>
+                      <TableCell />
+                      <TableCell className="text-foreground font-medium" colSpan={3}>
+                        {season || "Season"}
+                      </TableCell>
+                      <TableCell className="text-right">{s.nights}</TableCell>
+                      <TableCell className="text-right">{s.gp}</TableCell>
+                      <TableCell className="text-win text-right">{s.w}</TableCell>
+                      <TableCell className="text-loss text-right">{s.l}</TableCell>
+                      <TableCell className="text-right">{(s.pct * 100).toFixed(1)}%</TableCell>
+                      <TableCell className="text-right">{s.pts}</TableCell>
+                      <TableCell className="text-right">{s.pa}</TableCell>
+                      <TableCell className="text-right">{(s.gmPct * 100).toFixed(1)}%</TableCell>
+                      <TableCell className="text-right">{s.shut}</TableCell>
+                      <TableCell className="text-right">{s.br}</TableCell>
+                      <TableCell className="text-right">{s.tr}</TableCell>
+                      <TableCell className="text-right">{s.eb}</TableCell>
+                      <TableCell className="text-right">{s.mvp}</TableCell>
+                      <TableCell className="text-right">{s.e8}</TableCell>
+                      <TableCell className="text-right">{s.s8}</TableCell>
+                    </TableRow>
+                  ))}
+              </Fragment>
             ))
           )}
         </TableBody>
@@ -333,6 +386,35 @@ export function Players({ data }: { data: LeagueData }) {
                 </div>
               ))}
             </div>
+            {scope === "career" && (bySeason.get(detail.id)?.length ?? 0) > 0 && (
+              <>
+                <h3 className="text-lg font-semibold">Season records</h3>
+                <table className="num w-full text-sm">
+                  <thead>
+                    <tr className="text-muted-foreground border-b text-xs">
+                      <th className="py-1.5 text-left font-medium">Season</th>
+                      <th className="py-1.5 text-right font-medium">Record</th>
+                      <th className="py-1.5 text-right font-medium">Win %</th>
+                      <th className="py-1.5 text-right font-medium">Pts for</th>
+                      <th className="py-1.5 text-right font-medium">Agn</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bySeason.get(detail.id)!.map(({ season, r: s }) => (
+                      <tr key={season} className="border-b last:border-0">
+                        <td className="py-2 font-medium">{season || "Season"}</td>
+                        <td className="py-2 text-right">
+                          {s.w}–{s.l}
+                        </td>
+                        <td className="py-2 text-right">{(s.pct * 100).toFixed(1)}%</td>
+                        <td className="py-2 text-right">{s.pts}</td>
+                        <td className="py-2 text-right">{s.pa}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </>
+            )}
             <h3 className="text-lg font-semibold">Recent games</h3>
             <ul className="grid">
               {detail.games.length === 0 && <li className="text-muted-foreground">No games yet.</li>}

@@ -332,9 +332,24 @@ export interface PlayerRow {
   games: PlayerGame[]
 }
 
-/** Player stats. scope "career" counts every game ever; "season" only the current season. */
-export function playerStats(d: LeagueData, scope: "career" | "season"): PlayerRow[] {
-  const season = d.league?.season ?? ""
+/** Every season with games in it, newest first. */
+export function statSeasons(d: LeagueData): string[] {
+  const last = new Map<string, string>()
+  const see = (s: string, date: string) => {
+    if (date >= (last.get(s) ?? "")) last.set(s, date)
+  }
+  for (const h of d.history ?? []) if (num(h.gp) > 0) see(h.season, "")
+  for (const g of Object.values(d.games)) {
+    const n = g.winner ? d.nights[g.night_id] : undefined
+    if (n) see(n.season, n.date)
+  }
+  // The schedule gives a date to seasons that only have carried-in totals.
+  for (const r of Object.values(d.schedule)) if (last.has(r.season)) see(r.season, r.date)
+  return [...last.entries()].sort((a, b) => b[1].localeCompare(a[1]) || b[0].localeCompare(a[0])).map(([s]) => s)
+}
+
+/** Player stats. scope "career" counts every game ever; "season" only one season (the current one unless named). */
+export function playerStats(d: LeagueData, scope: "career" | "season", season = d.league?.season ?? ""): PlayerRow[] {
   const m = new Map<string, PlayerRow & { nightSet: Set<string> }>()
   const get = (pid: string) => {
     let r = m.get(pid)
