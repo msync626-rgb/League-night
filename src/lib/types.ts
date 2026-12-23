@@ -36,6 +36,8 @@ export interface Player {
   name: string
   team_id: string | null
   handicap: number
+  /** Finished matches already used for their last handicap change. */
+  hcp_reviewed_nights?: string[]
   created_at: string
 }
 

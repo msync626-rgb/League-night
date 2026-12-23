@@ -361,7 +361,7 @@ function HandicapReview({ d, pin }: { d: LeagueData; pin: string }) {
       const p = d.players[id]
       const x = sugg.get(id)
       if (!p || !x) continue
-      const r = await api.savePlayer(pin, p.id, p.name, p.team_id, x.suggested)
+      const r = await api.approveHandicap(pin, p.id, x.suggested)
       if (!r.ok) break
       done++
     }
@@ -372,17 +372,17 @@ function HandicapReview({ d, pin }: { d: LeagueData; pin: string }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Weekly handicap review</CardTitle>
+        <CardTitle>Handicap review</CardTitle>
         <CardDescription>
           Suggestions from each player's last {HCP_RULES.window} games. Each game compares the real ball margin with the gap
           between the two players' handicaps that night, plus a little extra for break and runs, table runs and 8 on the break.
-          Players need {HCP_RULES.minGames} games first, and a handicap moves at most {HCP_RULES.maxStep.toFixed(1)} a week. Nothing
-          changes until you approve it. Old nights keep the handicaps they were played with.
+          Players need {HCP_RULES.minGames} games first, and a handicap moves at most {HCP_RULES.maxStep.toFixed(1)} at a time. Nothing
+          changes until you approve it. Each player can be changed once for every new match they finish, so a makeup match counts too. Old nights keep the handicaps they were played with.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-3">
         {list.length === 0 ? (
-          <p className="text-muted-foreground text-sm">Everyone is playing at their handicap. Nothing to change this week.</p>
+          <p className="text-muted-foreground text-sm">Nothing to change right now. New suggestions show up as matches finish.</p>
         ) : (
           <>
             <ul className="divide-y rounded-xl border">

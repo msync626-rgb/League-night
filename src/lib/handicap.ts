@@ -2,7 +2,7 @@ import type { Game, LeagueData, Side } from "./types"
 import { points } from "./scoring"
 
 /**
- * Weekly handicap suggestions.
+ * Handicap suggestions, one per player for each new match they finish.
  *
  * The idea: two players' handicap gap is how many balls apart they should finish in a game. A 6.0 against a 4.5 should
  * win by about 1.5 balls. For each recent game we compare the real margin with that expected margin, using both players'
@@ -14,9 +14,9 @@ export const HCP_RULES = {
   window: 20,
   /** Games needed before any suggestion is made. */
   minGames: 6,
-  /** Most a handicap moves in one weekly review. */
+  /** Most a handicap moves in one review. */
   maxStep: 0.3,
-  /** Smaller moves than this are left alone, so handicaps don't wobble every week. */
+  /** Smaller moves than this are left alone, so handicaps don't wobble after every match. */
   deadband: 0.1,
   /** Shrinks the estimate when there are few games: with N games, N / (N + shrink) of the gap is used. */
   shrink: 15,
@@ -29,9 +29,9 @@ export const HCP_RULES = {
 export interface HcpSuggestion {
   id: string
   current: number
-  /** The handicap the numbers point to (before the weekly cap). */
+  /** The handicap the numbers point to (before the cap). */
   target: number
-  /** What to change it to this week (within the cap). Equal to current when no change is needed. */
+  /** What to change it to now (within the cap). Equal to current when no change is needed. */
   suggested: number
   change: number
   games: number
@@ -93,22 +93,29 @@ export function handicapSuggestions(d: LeagueData): Map<string, HcpSuggestion> {
       if (won) wins++
     })
 
-    // Each game is judged against the handicap the player had that night, so a change approved last week isn't counted twice.
+    // Each game is judged against the handicap the player had that night, so a change approved earlier isn't counted twice.
     const playsLike = wSum ? perf / wSum : current
     const target = clamp(round1(current + (playsLike - current) * (n / (n + R.shrink))), R.min, R.max)
     let change = round1(clamp(target - current, -R.maxStep, R.maxStep))
-    if (n < R.minGames || Math.abs(target - current) < R.deadband) change = 0
+    // One change for each new match: the last change used up every match finished by then.
+    const used = new Set(p.hcp_reviewed_nights ?? [])
+    const newMatch = list.some(({ g }) => d.nights[g.night_id]?.status === "final" && !used.has(g.night_id))
+    if (!newMatch || n < R.minGames || Math.abs(target - current) < R.deadband) change = 0
     const suggested = clamp(round1(current + change), R.min, R.max)
     change = round1(suggested - current)
 
     const why =
-      n < R.minGames
-        ? `Needs ${R.minGames - n} more game${R.minGames - n === 1 ? "" : "s"} before a suggestion.`
-        : change === 0
-          ? `Playing about at their handicap over the last ${n} games.`
-          : `Playing like a ${clamp(playsLike, R.min, R.max).toFixed(1)} over the last ${n} games${
-              runOuts ? `, with ${runOuts} run-out${runOuts === 1 ? "" : "s"}` : ""
-            }.`
+      !newMatch && used.size > 0
+        ? "Already changed since their last match. The next check comes after they finish another one."
+        : n < R.minGames
+          ? `Needs ${R.minGames - n} more game${R.minGames - n === 1 ? "" : "s"} before a suggestion.`
+          : !newMatch
+            ? "The check comes once their match is finished."
+            : change === 0
+              ? `Playing about at their handicap over the last ${n} games.`
+              : `Playing like a ${clamp(playsLike, R.min, R.max).toFixed(1)} over the last ${n} games${
+                  runOuts ? `, with ${runOuts} run-out${runOuts === 1 ? "" : "s"}` : ""
+                }.`
 
     out.set(pid, {
       id: pid,

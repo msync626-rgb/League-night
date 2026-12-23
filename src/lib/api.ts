@@ -113,6 +113,9 @@ export const saveTeam = (pin: string, id: string | null, name: string) =>
 export const removeTeam = (pin: string, id: string) => run<null>(sb().rpc("admin_remove_team", { p_pin: pin, p_id: id }))
 export const savePlayer = (pin: string, id: string | null, name: string, team: string | null, handicap: number) =>
   run<string>(sb().rpc("admin_save_player", { p_pin: pin, p_id: id, p_name: name, p_team: team, p_handicap: handicap }))
+/** Handicap review: one change per player for each new match they finish. The database turns down anything extra. */
+export const approveHandicap = (pin: string, id: string, handicap: number) =>
+  run<null>(sb().rpc("admin_approve_handicap", { p_pin: pin, p_id: id, p_handicap: handicap }))
 export const setRules = (
   pin: string,
   r: { hcpTo: "lower" | "higher"; roundPoints: number; ebBonus: number; nightBonus: number; timeouts: number },
