@@ -13,6 +13,7 @@ import {
   nightResult,
   nightSummary,
   playerName,
+  playerOfWeek,
   points,
   sortedNights,
   teamName,
@@ -20,6 +21,7 @@ import {
   today,
   tos,
   type RoundResult,
+  type WeekBest,
 } from "@/lib/scoring"
 import { callTimeout, setGamePlayer, setMvp, setNightStatus, setScorekeeper } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -444,6 +446,7 @@ function Scoreboard({
     .filter((r) => !nights.some((n) => n.home_id === r.home_id && n.away_id === r.away_id))
     .sort((a, b) => a.date.localeCompare(b.date) || teamName(d, a.home_id).localeCompare(teamName(d, b.home_id)))
   const live = nights.filter((n) => n.status !== "final").length
+  const best = playerOfWeek(d, nights.map((n) => n.id))
 
   return (
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-4">
@@ -455,6 +458,8 @@ function Scoreboard({
           </p>
         </div>
       </div>
+
+      {best.length > 0 && <PlayerOfWeek d={d} best={best} soFar={live > 0 || upcoming.length > 0} />}
 
       <div className="grid items-start gap-3 sm:grid-cols-2">
         {nights.map((n) => (
@@ -527,6 +532,40 @@ function ScorerSelect({
       ))}
       {other && <option value={value}>{playerName(d, value)}</option>}
     </NativeSelect>
+  )
+}
+
+/** Above the week's matches: whoever had the best night. */
+function PlayerOfWeek({ d, best, soFar }: { d: LeagueData; best: WeekBest[]; soFar: boolean }) {
+  return (
+    <section className="bg-card border-accent grid gap-3 rounded-2xl border p-4" aria-label="Player of the week">
+      <p className="text-accent flex items-center gap-1.5 text-sm font-semibold">
+        <Award className="size-4" /> {best.length > 1 ? "Players" : "Player"} of the week{soFar ? " so far" : ""}
+      </p>
+      {best.map((r) => {
+        const extras = [
+          [r.br, "break and run", "break and runs"],
+          [r.tr, "table run", "table runs"],
+          [r.eb, "8 on the break", "8s on the break"],
+        ] as [number, string, string][]
+        const team = d.players[r.id]?.team_id
+        return (
+          <div key={r.id} className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="font-display text-2xl leading-tight">{playerName(d, r.id)}</p>
+              <p className="text-muted-foreground text-sm">{team ? teamName(d, team) : "No team"}</p>
+              <p className="num text-muted-foreground mt-1 text-xs">
+                {r.pts} points, gave up {r.pa}
+                {extras.filter(([n]) => n > 0).map(([n, one, many]) => ` · ${n} ${n === 1 ? one : many}`)}
+              </p>
+            </div>
+            <span className="num text-win shrink-0 text-3xl leading-none font-bold">
+              {r.w}–{r.l}
+            </span>
+          </div>
+        )
+      })}
+    </section>
   )
 }
 

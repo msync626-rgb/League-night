@@ -117,15 +117,43 @@ export function Players({ data }: { data: LeagueData }) {
   // each by win percentage (ties: more wins, then more games).
   const ranked = [...all].sort((a, b) => Number(qualified(b)) - Number(qualified(a)) || b.pct - a.pct || b.w - a.w || b.gp - a.gp || a.name.localeCompare(b.name))
   const rankOf = new Map(ranked.map((r, i) => [r.id, i + 1]))
-  const lead = ranked[0]?.gp ? ranked[0] : undefined
+  const top = ranked.filter((r) => r.gp > 0).slice(0, 3)
   const detail = open ? all.find((r) => r.id === open) : undefined
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
-      <h2 className="font-display text-3xl sm:text-4xl">{lead ? `${lead.name} leads at ${(lead.pct * 100).toFixed(1)}%` : "Players"}</h2>
+      <h2 className="font-display text-3xl sm:text-4xl">Players</h2>
       <p className="text-muted-foreground mt-1">
         {scope === "career" ? "Overall career: every season added up" : tab === "season" ? (season ? `This season: ${season}` : "This season") : season}
       </p>
+      {top.length > 0 && (
+        <ol className="mt-4 grid grid-cols-3 gap-2" aria-label="Top three by win percentage">
+          {top.map((r, i) => (
+            <li key={r.id} className="min-w-0">
+              <button
+                type="button"
+                onClick={() => setOpen(r.id)}
+                className={cn(
+                  "bg-card hover:border-primary/60 grid h-full w-full content-start justify-items-center gap-1 rounded-2xl border px-2 py-3 text-center transition-colors",
+                  i === 0 && "border-accent",
+                )}
+              >
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-xs font-bold",
+                    i === 0 ? "bg-accent text-accent-foreground" : "bg-muted text-foreground",
+                  )}
+                >
+                  {["1st", "2nd", "3rd"][i]}
+                </span>
+                <span className="num text-xl font-bold sm:text-2xl">{(r.pct * 100).toFixed(1)}%</span>
+                <span className="max-w-full text-sm leading-tight font-semibold break-words">{r.name}</span>
+                <span className="text-muted-foreground max-w-full text-xs leading-tight">{r.team}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      )}
       <div className="my-4 flex flex-wrap gap-2">
         <div className="flex gap-1.5">
           {(["season", "career"] as const).map((s) => (

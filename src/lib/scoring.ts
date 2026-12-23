@@ -332,6 +332,50 @@ export interface PlayerRow {
   games: PlayerGame[]
 }
 
+export interface WeekBest {
+  id: string
+  gp: number
+  w: number
+  l: number
+  /** Points for and against. */
+  pts: number
+  pa: number
+  br: number
+  tr: number
+  eb: number
+}
+
+/**
+ * Player of the week from a week's matches: best win percentage among players with a full night (5 games) or more.
+ * Ties go to the bigger points margin per game, then more run-outs. Players still level share it.
+ */
+export function playerOfWeek(d: LeagueData, nightIds: string[]): WeekBest[] {
+  const ids = new Set(nightIds)
+  const m = new Map<string, WeekBest>()
+  for (const g of Object.values(d.games)) {
+    if (!g.winner || !ids.has(g.night_id)) continue
+    const p = points(g)
+    for (const s of ["home", "away"] as Side[]) {
+      const id = s === "home" ? g.home_p : g.away_p
+      const r = m.get(id) ?? { id, gp: 0, w: 0, l: 0, pts: 0, pa: 0, br: 0, tr: 0, eb: 0 }
+      const won = g.winner === s
+      r.gp++
+      if (won) r.w++
+      else r.l++
+      r.pts += s === "home" ? p[0] : p[1]
+      r.pa += s === "home" ? p[1] : p[0]
+      if (won && g.br) r.br++
+      if (won && g.end_type === "tablerun") r.tr++
+      if (won && g.eb) r.eb++
+      m.set(id, r)
+    }
+  }
+  const rank = (a: WeekBest, b: WeekBest) =>
+    b.w / b.gp - a.w / a.gp || (b.pts - b.pa) / b.gp - (a.pts - a.pa) / a.gp || b.br + b.tr + b.eb - (a.br + a.tr + a.eb)
+  const list = [...m.values()].filter((r) => r.gp >= 5 && r.w > 0).sort(rank)
+  return list.filter((r) => rank(list[0], r) === 0)
+}
+
 /** Every season with games in it, newest first. With posted, also seasons that only have a schedule so far. */
 export function statSeasons(d: LeagueData, posted = false): string[] {
   const last = new Map<string, string>()
