@@ -56,6 +56,8 @@ export function Tonight({
   onBack,
   onAdmin,
   onStart,
+  onPractice,
+  practice,
 }: {
   league: LeagueApi
   /** The match that's open, or null for the list of matches. */
@@ -64,6 +66,10 @@ export function Tonight({
   onBack: () => void
   onAdmin: () => void
   onStart?: (p: StartPrefill) => void
+  /** Opens the Test Bar. */
+  onPractice?: () => void
+  /** This is the Test Bar's practice match. */
+  practice?: boolean
 }) {
   const d = league.data
   const nights = useMemo(() => sortedNights(d), [d])
@@ -128,6 +134,8 @@ export function Tonight({
         onOpen={onMatch}
         onStart={onStart}
         onPick={pickScorer}
+        onPractice={onPractice}
+        practice={practice}
       />
     )
   }
@@ -424,11 +432,15 @@ function Scoreboard({
   onOpen,
   onStart,
   onPick,
+  onPractice,
+  practice,
 }: {
   d: LeagueData
   onOpen: (nightId: string) => void
   onStart?: (p: StartPrefill) => void
   onPick: (n: Night, player: string | null) => Promise<void>
+  onPractice?: () => void
+  practice?: boolean
 }) {
   const all = sortedNights(d)
   const thisWeek = weekStart(today())
@@ -452,9 +464,13 @@ function Scoreboard({
     <main className="mx-auto grid max-w-5xl gap-4 px-4 py-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 className="font-display text-3xl sm:text-4xl">{hasThisWeek || upcoming.length ? "This week" : "Last league night"}</h2>
+          <h2 className="font-display text-3xl sm:text-4xl">{practice ? "Test match" : hasThisWeek || upcoming.length ? "This week" : "Last league night"}</h2>
           <p className="text-muted-foreground text-sm">
-            {live ? `${live} match${live === 1 ? "" : "es"} live · ` : ""}Scores update on their own. Tap a match for the full score sheet.
+            {live ? `${live} match${live === 1 ? "" : "es"} live · ` : ""}{practice
+              ? nights.length
+                ? "Tap the match to open it and keep score."
+                : "Tap Start night and pick the lineups, just like league night."
+              : "Scores update on their own. Tap a match for the full score sheet."}
           </p>
         </div>
       </div>
@@ -484,6 +500,17 @@ function Scoreboard({
           </section>
         ))}
       </div>
+      {onPractice && (
+        <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-dashed p-4" aria-label="Test Bar">
+          <div className="min-w-0 flex-1 basis-56">
+            <h3 className="font-semibold">Test Bar</h3>
+            <p className="text-muted-foreground text-sm">Learn how scoring works on a pretend match. Nothing you enter counts.</p>
+          </div>
+          <Button variant="outline" onClick={onPractice}>
+            Try a test match
+          </Button>
+        </section>
+      )}
     </main>
   )
 }

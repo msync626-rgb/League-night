@@ -1,5 +1,6 @@
 import { toast } from "sonner"
 import { supabase } from "./supabase"
+import { done, isPractice, practice } from "./practice"
 import type { Game, GameResult, Night, Side } from "./types"
 
 type Res<T> = { data: T | null; error: { message: string } | null }
@@ -29,10 +30,13 @@ function clean(msg: string) {
 const sb = () => supabase!
 
 /* ---------- Open to everyone ---------- */
+/* The Test Bar's practice match never reaches the database: its taps are handled on the phone (see practice.ts). */
 
 export const saveGame = (id: string, r: GameResult) =>
   run<Game>(
-    sb()
+    isPractice(id)
+      ? practice.saveGame(id, r)
+      : sb()
       .from("games")
       .update({ ...r, updated_at: new Date().toISOString() })
       .eq("id", id)
@@ -41,11 +45,13 @@ export const saveGame = (id: string, r: GameResult) =>
   )
 
 export const setNightStatus = (id: string, status: Night["status"]) =>
-  run<Night>(sb().from("nights").update({ status }).eq("id", id).select().single())
+  run<Night>(isPractice(id) ? practice.night(id, { status }) : sb().from("nights").update({ status }).eq("id", id).select().single())
 
 export const setMvp = (night: string, side: Side, player: string | null) =>
   run<Night>(
-    sb()
+    isPractice(night)
+      ? practice.night(night, side === "home" ? { home_mvp: player } : { away_mvp: player })
+      : sb()
       .from("nights")
       .update(side === "home" ? { home_mvp: player } : { away_mvp: player })
       .eq("id", night)
@@ -54,7 +60,11 @@ export const setMvp = (night: string, side: Side, player: string | null) =>
   )
 
 export const setScorekeeper = (night: string, player: string | null) =>
-  run<Night>(sb().from("nights").update({ scorekeeper: player }).eq("id", night).select().single())
+  run<Night>(
+    isPractice(night)
+      ? practice.night(night, { scorekeeper: player })
+      : sb().from("nights").update({ scorekeeper: player }).eq("id", night).select().single(),
+  )
 
 export const startNight = (p: {
   date: string
@@ -67,7 +77,9 @@ export const startNight = (p: {
   homeGhostSlot?: number | null
   awayGhostSlot?: number | null
 }) =>
-  p.homeGhost || p.awayGhost
+  isPractice(p.home)
+    ? run<string>(practice.start(p))
+    : p.homeGhost || p.awayGhost
     ? run<string>(
         sb().rpc("start_night_ghost", {
           p_date: p.date,
@@ -93,17 +105,17 @@ export const startNight = (p: {
 
 export const r5Flip = (night: string) => run<Side>(sb().rpc("r5_flip", { p_night: night }))
 export const r5CoinFlip = (night: string, call: "heads" | "tails") =>
-  run<"heads" | "tails">(sb().rpc("r5_coin_flip", { p_night: night, p_call: call }))
-export const r5Choose = (night: string, first: Side) => run<null>(sb().rpc("r5_choose", { p_night: night, p_first: first }))
-export const r5Put = (night: string, player: string) => run<null>(sb().rpc("r5_put", { p_night: night, p_player: player }))
+  run<"heads" | "tails">(isPractice(night) ? practice.coin(night, call) : sb().rpc("r5_coin_flip", { p_night: night, p_call: call }))
+export const r5Choose = (night: string, first: Side) => run<null>(isPractice(night) ? done(practice.night(night, { r5_first: first })) : sb().rpc("r5_choose", { p_night: night, p_first: first }))
+export const r5Put = (night: string, player: string) => run<null>(isPractice(night) ? practice.put(night, player) : sb().rpc("r5_put", { p_night: night, p_player: player }))
 export const r5Answer = (night: string, player: string) =>
-  run<null>(sb().rpc("r5_answer", { p_night: night, p_player: player }))
+  run<null>(isPractice(night) ? practice.answer(night, player) : sb().rpc("r5_answer", { p_night: night, p_player: player }))
 export const setGamePlayer = (game: string, side: Side, player: string) =>
-  run<null>(sb().rpc("set_game_player", { p_game: game, p_side: side, p_player: player }))
+  run<null>(isPractice(game) ? practice.swap(game, side, player) : sb().rpc("set_game_player", { p_game: game, p_side: side, p_player: player }))
 export const callTimeout = (game: string, side: Side, delta: 1 | -1) =>
-  run<Game>(sb().rpc("call_timeout", { p_game: game, p_side: side, p_delta: delta }).single())
-export const endTimeout = (night: string) => run<null>(sb().rpc("end_timeout", { p_night: night }))
-export const r5Cancel = (night: string) => run<null>(sb().rpc("r5_cancel", { p_night: night }))
+  run<Game>(isPractice(game) ? practice.timeout(game, side, delta) : sb().rpc("call_timeout", { p_game: game, p_side: side, p_delta: delta }).single())
+export const endTimeout = (night: string) => run<null>(isPractice(night) ? done(practice.night(night, { to_started_at: null, to_side: null, to_player: null })) : sb().rpc("end_timeout", { p_night: night }))
+export const r5Cancel = (night: string) => run<null>(isPractice(night) ? done(practice.night(night, { r5_pending: null })) : sb().rpc("r5_cancel", { p_night: night }))
 
 /* ---------- Need the league PIN ---------- */
 

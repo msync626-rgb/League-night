@@ -12,6 +12,8 @@ import { Bracket } from "@/features/Bracket"
 import { Schedule } from "@/features/Schedule"
 import { NotConfigured } from "@/features/NotConfigured"
 import { Dues } from "@/features/Dues"
+import { resetPractice, usePractice } from "@/lib/practice"
+import { today } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
 
 const TABS = [
@@ -23,15 +25,18 @@ const TABS = [
   { id: "dues", label: "Dues", icon: Banknote },
   { id: "admin", label: "Admin", icon: LockKeyhole },
 ] as const satisfies readonly { id: string; label: string; icon: ComponentType<{ className?: string }> }[]
-/** "start" is the start-a-night page, opened from buttons rather than the tab bar. */
-type Tab = (typeof TABS)[number]["id"] | "start"
+/** Pages opened from buttons on the Tonight page rather than the tab bar: starting a night, and the Test Bar's practice match. */
+const UNDER_TONIGHT = ["start", "practice", "practice-start"] as const
+type Tab = (typeof TABS)[number]["id"] | (typeof UNDER_TONIGHT)[number]
+const tabOf = (t: Tab) => ((UNDER_TONIGHT as readonly string[]).includes(t) ? "tonight" : t)
 
 /** What's on screen, kept in the address (like #tonight/<match>) so the phone's back button works. */
 type Route = { tab: Tab; match: string | null }
 
 const fromHash = (): Route => {
   const [h, match] = window.location.hash.slice(1).split("/")
-  if (h === "start") return { tab: "start", match: null }
+  if (h === "start" || h === "practice-start") return { tab: h, match: null }
+  if (h === "practice") return { tab: h, match: match || null }
   if (h === "setup") return { tab: "admin", match: null }
   const tab = (TABS.find((t) => t.id === h)?.id ?? "tonight") as Tab
   return { tab, match: tab === "tonight" && match ? match : null }
@@ -68,10 +73,16 @@ function LeagueApp() {
     window.scrollTo({ top: 0 })
   }
   /** One step back, or to the list of matches if this is the first page they opened. */
-  const back = () => {
+  const back = (to: Tab = "tonight") => {
     if (window.history.state?.inApp) window.history.back()
-    else go("tonight", null, true)
+    else go(to, null, true)
   }
+  const practice = usePractice(league.data.league)
+  // The test match deletes itself once they're done: on Done, on any other page, or the next time the site opens.
+  const inPractice = tab === "practice" || tab === "practice-start"
+  useEffect(() => {
+    if (!inPractice) resetPractice()
+  }, [inPractice])
 
   return (
     <div className="min-h-dvh pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0">
@@ -85,10 +96,10 @@ function LeagueApp() {
               <button
                 key={t.id}
                 onClick={() => go(t.id)}
-                aria-current={tab === t.id || (tab === "start" && t.id === "tonight") ? "page" : undefined}
+                aria-current={tabOf(tab) === t.id ? "page" : undefined}
                 className={cn(
                   "h-9 rounded-full px-3 text-sm font-medium transition-colors",
-                  tab === t.id || (tab === "start" && t.id === "tonight") ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+                  tabOf(tab) === t.id ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {t.label}
@@ -103,12 +114,42 @@ function LeagueApp() {
           league={league}
           match={match}
           onMatch={(id) => go("tonight", id, match !== null)}
-          onBack={back}
+          onBack={() => back()}
           onAdmin={() => go("admin")}
           onStart={(p) => {
             setPrefill(p)
             go("start")
           }}
+          onPractice={() => go("practice")}
+        />
+      )}
+      {inPractice && (
+        <PracticeBanner
+          onReset={() => {
+            resetPractice()
+            go("practice", null, true)
+          }}
+          onDone={() => go("tonight")}
+        />
+      )}
+      {tab === "practice" && (
+        <Tonight
+          key="practice"
+          practice
+          league={practice}
+          match={match}
+          onMatch={(id) => go("practice", id, match !== null)}
+          onBack={() => back("practice")}
+          onAdmin={() => {}}
+          onStart={() => go("practice-start")}
+        />
+      )}
+      {tab === "practice-start" && (
+        <StartPage
+          league={practice}
+          prefill={PRACTICE_MATCH}
+          onBack={() => back("practice")}
+          onStarted={() => go("practice", null, true)}
         />
       )}
       {tab === "schedule" && (
@@ -128,7 +169,7 @@ function LeagueApp() {
         <StartPage
           league={league}
           prefill={prefill}
-          onBack={back}
+          onBack={() => back()}
           onStarted={() => {
             setPrefill(null)
             go("tonight", null, true)
@@ -146,7 +187,7 @@ function LeagueApp() {
         <div className="mx-auto grid max-w-lg grid-cols-7">
           {TABS.map((t) => {
             const Icon = t.icon
-            const on = tab === t.id || (tab === "start" && t.id === "tonight")
+            const on = tabOf(tab) === t.id
             return (
               <button
                 key={t.id}
@@ -165,6 +206,27 @@ function LeagueApp() {
         </div>
       </nav>
       <Toaster />
+    </div>
+  )
+}
+
+const PRACTICE_MATCH = { home: "practice-home", away: "practice-away", date: today() }
+
+/** Stays on top of the Test Bar so nobody mistakes it for a real match. */
+function PracticeBanner({ onReset, onDone }: { onReset: () => void; onDone: () => void }) {
+  return (
+    <div className="bg-accent text-accent-foreground">
+      <div className="mx-auto flex max-w-5xl flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2">
+        <p className="min-w-0 flex-1 basis-52 text-sm">
+          <b>Test Bar.</b> This is a practice match on your phone only. Nothing here counts.
+        </p>
+        <button className="min-h-9 text-sm font-semibold underline underline-offset-4" onClick={onReset}>
+          Start over
+        </button>
+        <button className="min-h-9 text-sm font-semibold underline underline-offset-4" onClick={onDone}>
+          Done, delete it
+        </button>
+      </div>
     </div>
   )
 }
