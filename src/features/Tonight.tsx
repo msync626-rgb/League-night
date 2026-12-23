@@ -265,7 +265,9 @@ function Scoreboard({
   const hasThisWeek = all.some((n) => weekStart(n.date) === thisWeek)
   // This week's matches. If none have started this week, show the most recent week that has scores.
   const week = hasThisWeek ? thisWeek : weekStart(all[0]?.date ?? today())
-  const upcomingAny = Object.values(d.schedule).some((r) => r.away_id && weekStart(r.date) === thisWeek)
+  const upcomingAny = Object.values(d.schedule).some(
+    (r) => r.away_id && r.season === (d.league?.season ?? r.season) && weekStart(r.date) === thisWeek,
+  )
   const nights = all
     .filter((n) => weekStart(n.date) === week && (hasThisWeek || !upcomingAny))
     .sort((a, b) => Number(a.status === "final") - Number(b.status === "final") || a.date.localeCompare(b.date))

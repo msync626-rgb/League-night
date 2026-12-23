@@ -19,7 +19,18 @@ export function Schedule({
   onStart: (p: { home: string; away: string; date: string }) => void
   onSetup: () => void
 }) {
-  const season = data.league?.season ?? ""
+  const current = data.league?.season ?? ""
+  // Every season with a schedule, oldest first, with its last date.
+  const seasons = useMemo(() => {
+    const last = new Map<string, string>()
+    for (const r of Object.values(data.schedule)) if (r.date > (last.get(r.season) ?? "")) last.set(r.season, r.date)
+    return [...last.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+  }, [data.schedule])
+  const [picked, setPicked] = useState<string | null>(null)
+  // Opens on the current season. Once its last week has passed, opens on the next one that's posted.
+  const currentEnd = seasons.find(([s]) => s === current)?.[1]
+  const next = currentEnd && currentEnd < today() ? seasons.find(([, end]) => end >= today())?.[0] : undefined
+  const season = picked ?? next ?? current
   const [team, setTeam] = useState(() => {
     try {
       return localStorage.getItem(TEAM_KEY) ?? ""
@@ -94,14 +105,25 @@ export function Schedule({
             {weeks.length} weeks, from {fmtDate(weeks[0][1][0].date)} to {fmtDate(weeks.at(-1)![1][0].date)}
           </p>
         </div>
-        <NativeSelect aria-label="Show one team" className="w-auto min-w-52" value={team} onChange={(e) => pickTeam(e.target.value)}>
-          <option value="">All teams</option>
-          {teams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </NativeSelect>
+        <div className="flex flex-wrap gap-2">
+          {seasons.length > 1 && (
+            <NativeSelect aria-label="Season" className="w-auto min-w-40" value={season} onChange={(e) => setPicked(e.target.value)}>
+              {seasons.map(([s]) => (
+                <option key={s} value={s}>
+                  {s || "This season"}
+                </option>
+              ))}
+            </NativeSelect>
+          )}
+          <NativeSelect aria-label="Show one team" className="w-auto min-w-52" value={team} onChange={(e) => pickTeam(e.target.value)}>
+            <option value="">All teams</option>
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </NativeSelect>
+        </div>
       </div>
 
       {weeks.map(([week, rs]) => {
@@ -118,7 +140,9 @@ export function Schedule({
               <h3 className="font-semibold">Week {week}</h3>
               <span className="text-muted-foreground text-sm">
                 {fmtDate(rs[0].date)}
-                {isCurrent && <span className="text-primary ml-2 font-semibold">This week</span>}
+                {isCurrent && rs[0].date >= now && (
+                  <span className="text-primary ml-2 font-semibold">{daysApart(rs[0].date, now) < 7 ? "This week" : "Next up"}</span>
+                )}
               </span>
             </div>
             {visible.map((r) => {
@@ -148,7 +172,7 @@ export function Schedule({
                       <b>{fmt(res.roundPts[1 - homeIdx])}</b> – <b>{fmt(res.roundPts[homeIdx])}</b>
                       <span className="text-muted-foreground ml-2">{n.status === "final" ? "Final" : "Live"}</span>
                     </span>
-                  ) : r.date <= now ? (
+                  ) : r.date <= now && r.season === current ? (
                     <Button size="sm" variant="outline" onClick={() => onStart({ home: r.home_id, away: r.away_id!, date: now })}>
                       Start night
                     </Button>
