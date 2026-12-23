@@ -1,7 +1,7 @@
 import { toast } from "sonner"
 import { supabase } from "./supabase"
 import { done, isPractice, practice } from "./practice"
-import type { Contact, Game, GameResult, Night, Side } from "./types"
+import type { Contact, Game, GameResult, Night, Side, Suggestion } from "./types"
 
 type Res<T> = { data: T | null; error: { message: string } | null }
 
@@ -154,7 +154,7 @@ export const removePlayer = (pin: string, id: string) =>
   run<null>(sb().rpc("admin_remove_player", { p_pin: pin, p_id: id }))
 export const setSeason = (pin: string, season: string) =>
   run<null>(sb().rpc("admin_set_season", { p_pin: pin, p_season: season }))
-export const setPaid = (pin: string, night: string, kind: "player" | "team", ref: string, amount: number, paid: boolean) =>
+export const setPaid = (pin: string, night: string, kind: "team", ref: string, amount: number, paid: boolean) =>
   run<null>(
     sb().rpc("admin_set_paid", { p_pin: pin, p_night: night, p_kind: kind, p_ref: ref, p_amount: amount, p_paid: paid }),
   )
@@ -162,6 +162,15 @@ export const setPaid = (pin: string, night: string, kind: "player" | "team", ref
 export const setTeamSeasonFee = (pin: string, season: string, team: string, amount: number, paid: boolean) =>
   run<null>(sb().rpc("admin_set_season_fee", { p_pin: pin, p_season: season, p_player: team, p_amount: amount, p_paid: paid }))
 export const deleteNight = (pin: string, id: string) => run<null>(sb().rpc("admin_delete_night", { p_pin: pin, p_id: id }))
+
+/* ---------- Comments and suggestions: anyone can send, reading needs the PIN ---------- */
+
+export const sendSuggestion = (name: string, message: string) =>
+  run<null>(sb().rpc("send_suggestion", { p_name: name, p_message: message }))
+export const getSuggestions = (pin: string) => run<Suggestion[]>(sb().rpc("admin_suggestions", { p_pin: pin }))
+export const readSuggestion = (pin: string, id: string, read: boolean) =>
+  run<null>(sb().rpc("admin_read_suggestion", { p_pin: pin, p_id: id, p_read: read }))
+export const removeSuggestion = (pin: string, id: string) => run<null>(sb().rpc("admin_remove_suggestion", { p_pin: pin, p_id: id }))
 
 /* ---------- Contacts ---------- */
 

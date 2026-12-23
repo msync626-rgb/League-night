@@ -3,7 +3,7 @@ import { Check } from "lucide-react"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueData, Side } from "@/lib/types"
 import { fmtDate, teamName } from "@/lib/scoring"
-import { FEE, SEASON_FEE, duesNights, money, nightDues, seasonDues, teamSeasonFees, type Balance } from "@/lib/dues"
+import { MATCH_DUES, SEASON_FEE, duesNights, money, nightDues, seasonDues, teamSeasonFees, type Balance } from "@/lib/dues"
 import { setPaid, setTeamSeasonFee } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
@@ -30,11 +30,9 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
           <h2 className="font-display text-3xl sm:text-4xl">Dues</h2>
         )}
         <p className="text-muted-foreground mt-1">
-          {editable
-            ? `${money(FEE)} a game. A full night is ${money(FEE * 5)} a player and ${money(FEE * 20)} a team.`
-            : `Team dues to the league: ${money(FEE)} a game, ${money(FEE * 20)} for a full night.`}
+          {`Each team owes the league ${money(MATCH_DUES)} a match.`}
           {season.season ? ` Totals are for ${season.season}.` : ""}
-          {editable ? " Tap a button to mark it paid or not paid." : " Each player's season dues show on the Players page."}
+          {editable ? " Tap a button to mark it paid or not paid." : ""}
         </p>
       </div>
 
@@ -52,53 +50,22 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
             {(["home", "away"] as Side[]).map((side) => {
               const nd = nightDues(d, night.id, side)
               return (
-                <div key={side} className="bg-card overflow-hidden rounded-2xl border shadow-xs">
-                  <div className="flex items-baseline justify-between gap-2 border-b px-3 py-2.5">
-                    <h3 className="font-semibold">{nd.teamName}</h3>
-                    {editable && (
-                      <span className="text-muted-foreground text-sm">
-                        {money(nd.collected)} of {money(nd.total)} collected
-                      </span>
-                    )}
-                  </div>
-                  {!editable ? null : nd.players.length === 0 ? (
-                    <p className="text-muted-foreground px-3 py-3 text-sm">No games scored yet.</p>
-                  ) : (
-                    <ul className="divide-y">
-                      {nd.players.map((p) => (
-                        <li key={p.id} className="flex items-center gap-3 px-3 py-2">
-                          <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
-                          <span className="text-muted-foreground num text-sm">
-                            {p.games} {p.games === 1 ? "game" : "games"}
-                          </span>
-                          <span className="num w-12 text-right font-semibold">{money(p.owed)}</span>
-                          <PaidButton
-                            paid={p.paid}
-                            editable={editable}
-                            label={`${p.name} paid`}
-                            onToggle={() => setPaid(pin!, night.id, "player", p.id, p.owed, !p.paid)}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  <div className="bg-muted/60 flex items-center gap-3 border-t px-3 py-2.5">
-                    <span className="min-w-0 flex-1 text-sm font-semibold">Team dues to the league</span>
-                    <span className="num font-bold">{money(nd.total)}</span>
-                    <PaidButton
-                      paid={nd.teamPaid}
-                      editable={editable && !!nd.teamId && nd.total > 0}
-                      label={`${nd.teamName} paid the league`}
-                      onToggle={() => setPaid(pin!, night.id, "team", nd.teamId, nd.total, !nd.teamPaid)}
-                    />
-                  </div>
+                <div key={side} className="bg-card flex items-center gap-3 rounded-2xl border px-3 py-3 shadow-xs">
+                  <span className="min-w-0 flex-1 truncate font-semibold">{nd.teamName}</span>
+                  <span className="num font-bold">{money(nd.total)}</span>
+                  <PaidButton
+                    paid={nd.paid}
+                    editable={editable}
+                    label={`${nd.teamName} paid the league`}
+                    onToggle={() => setPaid(pin!, night.id, "team", nd.teamId, nd.total, !nd.paid)}
+                  />
                 </div>
               )
             })}
           </div>
         </section>
       ) : (
-        <p className="text-muted-foreground">Nothing owed right now. Dues show up once the next match is scored.</p>
+        <p className="text-muted-foreground">Nothing owed right now. Dues show up once the next match starts.</p>
       )}
 
       {/* ---------- Season: teams ---------- */}

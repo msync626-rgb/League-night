@@ -9,7 +9,6 @@ import { fmtDate, playerName, playerStats, rankingMinimum, statSeasons, type Pla
 import { cn } from "@/lib/utils"
 import { HeadToHead } from "./HeadToHead"
 import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
-import { money, seasonDues } from "@/lib/dues"
 
 const HCP_STEP = HCP_RULES.maxStep.toFixed(1)
 
@@ -60,31 +59,6 @@ export function Players({ data }: { data: LeagueData }) {
   const qualified = (r: PlayerRow) => r.gp > 0 && r.gp >= req.min
   const hcp = (r: PlayerRow) => Number(data.players[r.id]?.handicap ?? 0)
   const sugg = useMemo(() => handicapSuggestions(data), [data])
-  const dues = useMemo(() => new Map(seasonDues(data).players.map((b) => [b.id, b])), [data])
-  const duesBar = (id: string) => {
-    // Dues are for the current season, so they don't show with another season's stats.
-    if (scope === "season" && season !== current) return null
-    const b = dues.get(id)
-    if (!b || b.owed <= 0) return null
-    const pct = Math.min(100, Math.round((b.paid / b.owed) * 100))
-    return (
-      <span className="mt-0.5 flex items-center gap-1.5" title={`Season dues: ${money(b.paid)} of ${money(b.owed)} paid`}>
-        <span
-          className="bg-muted h-1.5 w-16 overflow-hidden rounded-full"
-          role="progressbar"
-          aria-label="Season dues paid"
-          aria-valuenow={pct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <span className={cn("block h-full rounded-full", pct >= 100 ? "bg-win" : "bg-accent")} style={{ width: `${pct}%` }} />
-        </span>
-        <span className="text-muted-foreground text-[10px] whitespace-nowrap">
-          {pct >= 100 ? "Dues paid" : `${money(b.paid)}/${money(b.owed)}`}
-        </span>
-      </span>
-    )
-  }
   const arrow = (id: string) => {
     const x = sugg.get(id)
     if (!x || x.change === 0) return null
@@ -268,7 +242,6 @@ export function Players({ data }: { data: LeagueData }) {
                     {r.name}
                   </button>
                   <p className="text-muted-foreground truncate text-xs">{r.team}</p>
-                  {duesBar(r.id)}
                 </div>
                 <span className="num shrink-0 text-right text-sm whitespace-nowrap">
                   <span className="text-muted-foreground text-[10px]">Hcp </span>
@@ -327,7 +300,6 @@ export function Players({ data }: { data: LeagueData }) {
                   >
                     {r.name}
                   </button>
-                  {duesBar(r.id)}
                 </TableCell>
                 <TableCell>{r.team}</TableCell>
                 <TableCell className="text-right whitespace-nowrap">
@@ -360,8 +332,7 @@ export function Players({ data }: { data: LeagueData }) {
         far) come first, and everyone with fewer is numbered after them. Ties go to the player with more wins, then more games. Tap a column (or use the sort menu on a phone) to sort another way, or a name to see that player's games. Wks is nights played. Gm Pt % is points for out of all
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, TR is table runs, 8OB is 8 on the
         break, MVP is nights picked as MVP by the other team. A green ↑ or red ↓ next to a handicap is the
-        suggested handicap from recent games; tap the player to see why. The bar under a name is how much of their season dues
-        they've paid, at $3 for each game played. e8 and s8 are losses from sinking the 8 early or scratching on it.
+        suggested handicap from recent games; tap the player to see why. e8 and s8 are losses from sinking the 8 early or scratching on it.
         {data.history.length > 0 &&
           " Totals include each player's numbers from the league stats sheet before the app; the games list only shows games scored in the app."}
       </p>

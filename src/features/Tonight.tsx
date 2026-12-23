@@ -27,6 +27,7 @@ import { callTimeout, setGamePlayer, setMvp, setNightStatus, setScorekeeper } fr
 import { cn } from "@/lib/utils"
 import { GameDialog } from "./GameDialog"
 import { InstallCard } from "./InstallCard"
+import { SuggestionBox } from "./Suggestions"
 import { RoundFive } from "./RoundFive"
 import { SubDialog } from "./SubDialog"
 import { TimeoutClock } from "./TimeoutClock"
@@ -507,6 +508,8 @@ function Scoreboard({
           </section>
         ))}
       </div>
+      {!practice && <SuggestionBox />}
+
       {!practice && <InstallCard />}
 
       {onPractice && (

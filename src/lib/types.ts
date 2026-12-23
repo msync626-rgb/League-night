@@ -152,6 +152,15 @@ export interface DuesPaid {
   paid_at: string
 }
 
+/** A comment sent from the box on the Tonight page. Only read with the PIN. */
+export interface Suggestion {
+  id: string
+  name: string
+  message: string
+  read: boolean
+  created_at: string
+}
+
 /** Someone or somewhere on the Contacts page. */
 export interface Contact {
   id: string
