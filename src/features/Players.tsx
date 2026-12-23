@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import type { LeagueData } from "@/lib/types"
 import { fmtDate, playerName, playerStats, rankingMinimum, statSeasons, type PlayerRow } from "@/lib/scoring"
 import { cn } from "@/lib/utils"
+import { HeadToHead } from "./HeadToHead"
 import { HCP_RULES, handicapSuggestions } from "@/lib/handicap"
 import { money, seasonDues } from "@/lib/dues"
 
@@ -36,7 +37,7 @@ const COLS: [Key, string][] = [
 
 export function Players({ data }: { data: LeagueData }) {
   const current = data.league?.season ?? ""
-  const [tab, setTab] = useState<"career" | "season">("season")
+  const [tab, setTab] = useState<"career" | "season" | "h2h">("season")
   // Under Career: one season, or null for every season added up.
   const [picked, setPicked] = useState<string | null>(null)
   const seasons = useMemo(() => statSeasons(data, true), [data])
@@ -120,6 +121,34 @@ export function Players({ data }: { data: LeagueData }) {
   const top = ranked.filter((r) => r.gp > 0).slice(0, 3)
   const detail = open ? all.find((r) => r.id === open) : undefined
 
+  const tabs = (
+    <div className="flex gap-1.5">
+      {(
+        [
+          ["season", "This season"],
+          ["career", "Career"],
+          ["h2h", "Head to head"],
+        ] as const
+      ).map(([s, label]) => (
+        <Button key={s} className="px-3" variant={tab === s ? "default" : "outline"} aria-pressed={tab === s} onClick={() => setTab(s)}>
+          {label}
+        </Button>
+      ))}
+    </div>
+  )
+
+  if (tab === "h2h")
+    return (
+      <main className="mx-auto grid max-w-5xl gap-4 px-4 py-6">
+        <div>
+          <h2 className="font-display text-3xl sm:text-4xl">Head to head</h2>
+          <p className="text-muted-foreground mt-1">How any two players have done against each other.</p>
+        </div>
+        {tabs}
+        <HeadToHead d={data} />
+      </main>
+    )
+
   return (
     <main className="mx-auto max-w-5xl px-4 py-6">
       <h2 className="font-display text-3xl sm:text-4xl">Players</h2>
@@ -155,13 +184,7 @@ export function Players({ data }: { data: LeagueData }) {
         </ol>
       )}
       <div className="my-4 flex flex-wrap gap-2">
-        <div className="flex gap-1.5">
-          {(["season", "career"] as const).map((s) => (
-            <Button key={s} variant={tab === s ? "default" : "outline"} aria-pressed={tab === s} onClick={() => setTab(s)}>
-              {s === "career" ? "Career" : "This season"}
-            </Button>
-          ))}
-        </div>
+        {tabs}
         <Input
           type="search"
           placeholder="Search players or teams"

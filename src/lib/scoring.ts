@@ -335,6 +335,60 @@ export interface PlayerRow {
   games: PlayerGame[]
 }
 
+export interface HeadToHeadResult {
+  /** Each of these is [first player, second player]. */
+  wins: [number, number]
+  points: [number, number]
+  shutouts: [number, number]
+  runOuts: [number, number]
+  /** Newest first. */
+  games: { id: string; date: string; season: string; round: number; score: [number, number]; note: string }[]
+}
+
+/** Every scored game between two players, over all seasons. */
+export function headToHead(d: LeagueData, a: string, b: string): HeadToHeadResult {
+  const out: HeadToHeadResult = { wins: [0, 0], points: [0, 0], shutouts: [0, 0], runOuts: [0, 0], games: [] }
+  for (const g of Object.values(d.games)) {
+    if (!g.winner) continue
+    const aHome = g.home_p === a && g.away_p === b
+    if (!aHome && !(g.home_p === b && g.away_p === a)) continue
+    const [h, w] = points(g)
+    const score: [number, number] = aHome ? [h, w] : [w, h]
+    const i = (g.winner === "home") === aHome ? 0 : 1
+    out.wins[i]++
+    out.points[0] += score[0]
+    out.points[1] += score[1]
+    if (score[1 - i] === 0) out.shutouts[i]++
+    if (g.br || g.eb || g.end_type === "tablerun") out.runOuts[i]++
+    const notes = [
+      g.br && "break and run",
+      g.eb && "8 on the break",
+      g.end_type === "tablerun" && "table run",
+      g.end_type === "early8" && "8 sunk early",
+      g.end_type === "scratch8" && "scratched on the 8",
+    ].filter(Boolean)
+    const n = d.nights[g.night_id]
+    out.games.push({ id: g.id, date: n?.date ?? "", season: n?.season ?? "", round: g.round, score, note: notes.join(", ") })
+  }
+  out.games.sort((x, y) => y.date.localeCompare(x.date) || y.round - x.round)
+  return out
+}
+
+/** Everyone a player has played in the app, with that player's wins and losses against them. */
+export function opponents(d: LeagueData, id: string): { id: string; w: number; l: number }[] {
+  const m = new Map<string, { id: string; w: number; l: number }>()
+  for (const g of Object.values(d.games)) {
+    if (!g.winner || (g.home_p !== id && g.away_p !== id)) continue
+    const home = g.home_p === id
+    const opp = home ? g.away_p : g.home_p
+    const r = m.get(opp) ?? { id: opp, w: 0, l: 0 }
+    if ((g.winner === "home") === home) r.w++
+    else r.l++
+    m.set(opp, r)
+  }
+  return [...m.values()]
+}
+
 export interface WeekBest {
   id: string
   gp: number
