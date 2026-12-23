@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { NativeSelect } from "@/components/ui/native-select"
@@ -35,12 +35,19 @@ const COLS: [Key, string][] = [
 ]
 
 export function Players({ data }: { data: LeagueData }) {
-  const [scope, setScope] = useState<"career" | "season">("season")
+  const current = data.league?.season ?? ""
+  const [tab, setTab] = useState<"career" | "season">("season")
+  // Under Career: one season, or null for every season added up.
+  const [picked, setPicked] = useState<string | null>(null)
+  const seasons = useMemo(() => statSeasons(data, true), [data])
+  const scope = tab === "career" && picked === null ? "career" : "season"
+  const season = tab === "career" && picked !== null ? picked : current
+  const scopeName = scope === "career" ? "Career" : tab === "season" ? "This season" : season
   const [q, setQ] = useState("")
   const [sort, setSort] = useState<{ k: Key; dir: 1 | -1 }>({ k: "pct", dir: -1 })
   const [open, setOpen] = useState<string | null>(null)
 
-  const all = useMemo(() => playerStats(data, scope), [data, scope])
+  const all = useMemo(() => playerStats(data, scope, season), [data, scope, season])
   // Each player's record season by season, newest first. Shown with their career numbers.
   const bySeason = useMemo(() => {
     const m = new Map<string, { season: string; r: PlayerRow }[]>()
@@ -48,12 +55,14 @@ export function Players({ data }: { data: LeagueData }) {
       for (const r of playerStats(data, "season", season)) if (r.gp > 0) m.set(r.id, [...(m.get(r.id) ?? []), { season, r }])
     return m
   }, [data])
-  const req = useMemo(() => rankingMinimum(data, scope), [data, scope])
+  const req = useMemo(() => rankingMinimum(data, scope, season), [data, scope, season])
   const qualified = (r: PlayerRow) => r.gp > 0 && r.gp >= req.min
   const hcp = (r: PlayerRow) => Number(data.players[r.id]?.handicap ?? 0)
   const sugg = useMemo(() => handicapSuggestions(data), [data])
   const dues = useMemo(() => new Map(seasonDues(data).players.map((b) => [b.id, b])), [data])
   const duesBar = (id: string) => {
+    // Dues are for the current season, so they don't show with another season's stats.
+    if (scope === "season" && season !== current) return null
     const b = dues.get(id)
     if (!b || b.owed <= 0) return null
     const pct = Math.min(100, Math.round((b.paid / b.owed) * 100))
@@ -115,16 +124,12 @@ export function Players({ data }: { data: LeagueData }) {
     <main className="mx-auto max-w-5xl px-4 py-6">
       <h2 className="font-display text-3xl sm:text-4xl">{lead ? `${lead.name} leads at ${(lead.pct * 100).toFixed(1)}%` : "Players"}</h2>
       <p className="text-muted-foreground mt-1">
-        {scope === "season"
-          ? data.league?.season
-            ? `This season: ${data.league.season}`
-            : "This season"
-          : "Career: all seasons added up, with each season's record below"}
+        {scope === "career" ? "Overall career: every season added up" : tab === "season" ? (season ? `This season: ${season}` : "This season") : season}
       </p>
       <div className="my-4 flex flex-wrap gap-2">
         <div className="flex gap-1.5">
           {(["season", "career"] as const).map((s) => (
-            <Button key={s} variant={scope === s ? "default" : "outline"} onClick={() => setScope(s)}>
+            <Button key={s} variant={tab === s ? "default" : "outline"} aria-pressed={tab === s} onClick={() => setTab(s)}>
               {s === "career" ? "Career" : "This season"}
             </Button>
           ))}
@@ -138,6 +143,28 @@ export function Players({ data }: { data: LeagueData }) {
           onChange={(e) => setQ(e.target.value)}
         />
       </div>
+
+      {tab === "career" && (
+        <div role="group" aria-label="Career or one season" className="bg-secondary mb-4 flex flex-wrap gap-1.5 rounded-xl border p-1.5">
+          {[null, ...seasons].map((x) => (
+            <Button
+              key={x ?? "career"}
+              size="sm"
+              variant={picked === x ? "accent" : "ghost"}
+              aria-pressed={picked === x}
+              onClick={() => setPicked(x)}
+            >
+              {x === null ? "Overall career" : x || "Season"}
+            </Button>
+          ))}
+        </div>
+      )}
+
+      {all.length > 0 && !all.some((r) => r.gp > 0) && (
+        <p className="bg-card text-muted-foreground mb-4 rounded-xl border p-4">
+          No games played yet{season ? ` in ${season}` : ""}. Stats show up here as soon as scores come in.
+        </p>
+      )}
 
       {/* Phones: one compact card per player, every stat visible with no sideways scrolling. */}
       <div className="grid gap-2 sm:hidden">
@@ -206,19 +233,6 @@ export function Players({ data }: { data: LeagueData }) {
                   </div>
                 ))}
               </div>
-              {scope === "career" && (bySeason.get(r.id)?.length ?? 0) > 0 && (
-                <ul className="num mt-2 border-t pt-1.5 text-sm" aria-label={`${r.name}, season by season`}>
-                  {bySeason.get(r.id)!.map(({ season, r: s }) => (
-                    <li key={season} className="flex items-baseline gap-3 py-0.5">
-                      <span className="min-w-0 flex-1 truncate">{season || "Season"}</span>
-                      <span className="font-semibold">
-                        {s.w}–{s.l}
-                      </span>
-                      <span className="text-muted-foreground w-14 text-right">{(s.pct * 100).toFixed(1)}%</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
             </div>
           )
         })}
@@ -253,64 +267,38 @@ export function Players({ data }: { data: LeagueData }) {
             </TableRow>
           ) : (
             rows.map((r) => (
-              <Fragment key={r.id}>
-                <TableRow className={cn(scope === "career" && "border-0")}>
-                  <TableCell className="text-muted-foreground text-right">{rankOf.get(r.id)}</TableCell>
-                  <TableCell>
-                    <button
-                      className="min-h-10 font-semibold underline decoration-border underline-offset-4"
-                      onClick={() => setOpen(r.id)}
-                    >
-                      {r.name}
-                    </button>
-                    {duesBar(r.id)}
-                  </TableCell>
-                  <TableCell>{r.team}</TableCell>
-                  <TableCell className="text-right whitespace-nowrap">
-                    {hcp(r).toFixed(1)}
-                    {arrow(r.id)}
-                  </TableCell>
-                  <TableCell className="text-right">{r.nights}</TableCell>
-                  <TableCell className={cn("text-right", r.gp < req.min && "text-muted-foreground")}>{r.gp}</TableCell>
-                  <TableCell className="text-win text-right">{r.w}</TableCell>
-                  <TableCell className="text-loss text-right">{r.l}</TableCell>
-                  <TableCell className="text-right font-semibold">{r.gp ? `${(r.pct * 100).toFixed(1)}%` : "–"}</TableCell>
-                  <TableCell className="text-right">{r.pts}</TableCell>
-                  <TableCell className="text-right">{r.pa}</TableCell>
-                  <TableCell className="text-right">{r.gp ? `${(r.gmPct * 100).toFixed(1)}%` : "–"}</TableCell>
-                  <TableCell className="text-right">{r.shut}</TableCell>
-                  <TableCell className="text-right">{r.br}</TableCell>
-                  <TableCell className="text-right">{r.tr}</TableCell>
-                  <TableCell className="text-right">{r.eb}</TableCell>
-                  <TableCell className="text-right">{r.mvp}</TableCell>
-                  <TableCell className="text-right">{r.e8}</TableCell>
-                  <TableCell className="text-right">{r.s8}</TableCell>
-                </TableRow>
-                {scope === "career" &&
-                  bySeason.get(r.id)?.map(({ season, r: s }, i, list) => (
-                    <TableRow key={season} className={cn("text-muted-foreground bg-muted/40 text-xs", i < list.length - 1 && "border-0")}>
-                      <TableCell />
-                      <TableCell className="text-foreground font-medium" colSpan={3}>
-                        {season || "Season"}
-                      </TableCell>
-                      <TableCell className="text-right">{s.nights}</TableCell>
-                      <TableCell className="text-right">{s.gp}</TableCell>
-                      <TableCell className="text-win text-right">{s.w}</TableCell>
-                      <TableCell className="text-loss text-right">{s.l}</TableCell>
-                      <TableCell className="text-right">{(s.pct * 100).toFixed(1)}%</TableCell>
-                      <TableCell className="text-right">{s.pts}</TableCell>
-                      <TableCell className="text-right">{s.pa}</TableCell>
-                      <TableCell className="text-right">{(s.gmPct * 100).toFixed(1)}%</TableCell>
-                      <TableCell className="text-right">{s.shut}</TableCell>
-                      <TableCell className="text-right">{s.br}</TableCell>
-                      <TableCell className="text-right">{s.tr}</TableCell>
-                      <TableCell className="text-right">{s.eb}</TableCell>
-                      <TableCell className="text-right">{s.mvp}</TableCell>
-                      <TableCell className="text-right">{s.e8}</TableCell>
-                      <TableCell className="text-right">{s.s8}</TableCell>
-                    </TableRow>
-                  ))}
-              </Fragment>
+              <TableRow key={r.id}>
+                <TableCell className="text-muted-foreground text-right">{rankOf.get(r.id)}</TableCell>
+                <TableCell>
+                  <button
+                    className="min-h-10 font-semibold underline decoration-border underline-offset-4"
+                    onClick={() => setOpen(r.id)}
+                  >
+                    {r.name}
+                  </button>
+                  {duesBar(r.id)}
+                </TableCell>
+                <TableCell>{r.team}</TableCell>
+                <TableCell className="text-right whitespace-nowrap">
+                  {hcp(r).toFixed(1)}
+                  {arrow(r.id)}
+                </TableCell>
+                <TableCell className="text-right">{r.nights}</TableCell>
+                <TableCell className={cn("text-right", r.gp < req.min && "text-muted-foreground")}>{r.gp}</TableCell>
+                <TableCell className="text-win text-right">{r.w}</TableCell>
+                <TableCell className="text-loss text-right">{r.l}</TableCell>
+                <TableCell className="text-right font-semibold">{r.gp ? `${(r.pct * 100).toFixed(1)}%` : "–"}</TableCell>
+                <TableCell className="text-right">{r.pts}</TableCell>
+                <TableCell className="text-right">{r.pa}</TableCell>
+                <TableCell className="text-right">{r.gp ? `${(r.gmPct * 100).toFixed(1)}%` : "–"}</TableCell>
+                <TableCell className="text-right">{r.shut}</TableCell>
+                <TableCell className="text-right">{r.br}</TableCell>
+                <TableCell className="text-right">{r.tr}</TableCell>
+                <TableCell className="text-right">{r.eb}</TableCell>
+                <TableCell className="text-right">{r.mvp}</TableCell>
+                <TableCell className="text-right">{r.e8}</TableCell>
+                <TableCell className="text-right">{r.s8}</TableCell>
+              </TableRow>
             ))
           )}
         </TableBody>
@@ -333,7 +321,7 @@ export function Players({ data }: { data: LeagueData }) {
             <DialogHeader>
               <DialogTitle>{detail.name}</DialogTitle>
               <DialogDescription>
-                {detail.team} · handicap {hcp(detail).toFixed(1)} · {scope === "season" ? "This season" : "Career"}
+                {detail.team} · handicap {hcp(detail).toFixed(1)} · {scopeName}
               </DialogDescription>
             </DialogHeader>
             {(() => {

@@ -332,8 +332,8 @@ export interface PlayerRow {
   games: PlayerGame[]
 }
 
-/** Every season with games in it, newest first. */
-export function statSeasons(d: LeagueData): string[] {
+/** Every season with games in it, newest first. With posted, also seasons that only have a schedule so far. */
+export function statSeasons(d: LeagueData, posted = false): string[] {
   const last = new Map<string, string>()
   const see = (s: string, date: string) => {
     if (date >= (last.get(s) ?? "")) last.set(s, date)
@@ -344,7 +344,7 @@ export function statSeasons(d: LeagueData): string[] {
     if (n) see(n.season, n.date)
   }
   // The schedule gives a date to seasons that only have carried-in totals.
-  for (const r of Object.values(d.schedule)) if (last.has(r.season)) see(r.season, r.date)
+  for (const r of Object.values(d.schedule)) if (posted || last.has(r.season)) see(r.season, r.date)
   return [...last.entries()].sort((a, b) => b[1].localeCompare(a[1]) || b[0].localeCompare(a[0])).map(([s]) => s)
 }
 
@@ -432,8 +432,11 @@ export function playerStats(d: LeagueData, scope: "career" | "season", season = 
 }
 
 /** Games a player could have played: 5 a night, times the most matches any team has played. */
-export function rankingMinimum(d: LeagueData, scope: "career" | "season"): { possible: number; min: number; pct: number } {
-  const season = d.league?.season ?? ""
+export function rankingMinimum(
+  d: LeagueData,
+  scope: "career" | "season",
+  season = d.league?.season ?? "",
+): { possible: number; min: number; pct: number } {
   const matches = new Map<string, number>()
   const add = (id: string, n: number) => matches.set(id, (matches.get(id) ?? 0) + n)
   for (const h of d.teamHistory ?? []) {
