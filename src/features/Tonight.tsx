@@ -32,7 +32,7 @@ import { TimeoutClock } from "./TimeoutClock"
 
 export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1))
 
-/** Colors a match: mint for the team ahead, brass for the other. While it's tied, the home team is mint. */
+/** Colors a match: mint for the team ahead, red for the other. While it's tied, the home team is mint. */
 const ahead = (pts: readonly number[], i: 0 | 1) => (pts[0] === pts[1] ? i === 0 : pts[i] > pts[1 - i])
 
 /** Remembers, on this phone, which name was picked to keep score for each match. */

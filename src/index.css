@@ -2,7 +2,7 @@
 @import "tw-animate-css";
 
 :root {
-  /* A dark pool table: near-black green page, green cards, mint for the lead, brass for behind. Same look on every phone. */
+  /* A dark pool table: near-black green page, green cards, mint for winning, red for losing, brass for highlights. Same look on every phone. */
   color-scheme: dark;
   --radius: 0.75rem;
 
@@ -43,7 +43,7 @@
   --rail: #6b5538;
   --wood: #7a6242;
   --win: #5cf2b8;
-  --loss: #e3bc74;
+  --loss: #ff6f61;
 }
 
 /* Inside cards, dialogs and menus, use the card colors so text, inputs and buttons read normally. */
