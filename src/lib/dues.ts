@@ -4,11 +4,6 @@ import { gamesOf, playerName, sortedNights, teamName } from "./scoring"
 /** Dues for each game a player plays. A full night is 5 games: $15 a player, $60 a team. */
 export const FEE = 3
 
-/** Paid once a season by each player to play in the league, on top of the per-game dues. */
-export const SEASON_FEE = 10
-
-export const seasonFeeId = (season: string, player: string) => `season:${season}:${player}`
-
 export const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`
 export const duesId = (night: string, kind: "player" | "team", ref: string) => `${night}:${kind}:${ref}`
 
@@ -82,20 +77,6 @@ export function seasonDues(d: LeagueData) {
       }
     }
   }
-  // Season fee: every player on a team this season, plus anyone else who has played this season.
-  const feePlayers = new Set<string>(players.keys())
-  for (const p of Object.values(d.players)) if (p.team_id) feePlayers.add(p.id)
-  const fees: (Balance & { feePaid: boolean })[] = []
-  for (const id of feePlayers) {
-    const p = d.players[id]
-    if (!p) continue
-    const paid = !!d.dues[seasonFeeId(season, id)]
-    const team = p.team_id ? teamName(d, p.team_id) : "No team"
-    add(players, id, p.name, team, SEASON_FEE, paid)
-    fees.push({ id, name: p.name, team, owed: SEASON_FEE, paid: paid ? SEASON_FEE : 0, due: paid ? 0 : SEASON_FEE, feePaid: paid })
-  }
-  fees.sort((a, b) => a.team.localeCompare(b.team) || a.name.localeCompare(b.name))
-
   const byDue = (a: Balance, b: Balance) => b.due - a.due || a.name.localeCompare(b.name)
-  return { season, nights, teams: [...teams.values()].sort(byDue), players: [...players.values()].sort(byDue), fees }
+  return { season, nights, teams: [...teams.values()].sort(byDue), players: [...players.values()].sort(byDue) }
 }

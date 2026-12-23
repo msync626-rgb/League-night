@@ -361,7 +361,7 @@ export function Players({ data }: { data: LeagueData }) {
         points in their games. 10/0 is wins where the other player made no balls. B&amp;R is break and runs, TR is table runs, 8OB is 8 on the
         break, MVP is nights picked as MVP by the other team. A green ↑ or red ↓ next to a handicap is the
         suggested handicap from recent games; tap the player to see why. The bar under a name is how much of their season dues
-        they've paid: the $10 season fee plus $3 for each game played. e8 and s8 are losses from sinking the 8 early or scratching on it.
+        they've paid, at $3 for each game played. e8 and s8 are losses from sinking the 8 early or scratching on it.
         {data.history.length > 0 &&
           " Totals include each player's numbers from the league stats sheet before the app; the games list only shows games scored in the app."}
       </p>
