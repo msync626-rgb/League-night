@@ -108,7 +108,7 @@ export interface NightResult {
   rounds: RoundResult[]
   /** Standings points for the night [home, away]: rounds won plus the most-balls bonus. */
   roundPts: [number, number]
-  /** Total balls [home, away]: every round's ball points + handicap + 8-on-the-break bonus. */
+  /** Total balls [home, away] so far: ball points + handicap + 8-on-the-break bonus of each round that's been started. */
   balls: [number, number]
   /** Most-balls bonus [home, away], once all 5 rounds are in. */
   nightBonus: [number, number]
@@ -121,7 +121,10 @@ export function nightResult(d: LeagueData, nightId: string): NightResult {
   const gs = gamesOf(d, nightId)
   const rounds = [1, 2, 3, 4, 5].map((r) => roundResult(gs, d.league, r)).filter((r) => r.games > 0)
   const r1 = (x: number) => Math.round(x * 10) / 10
-  const balls = rounds.reduce<[number, number]>((t, r) => [r1(t[0] + r.total[0]), r1(t[1] + r.total[1])], [0, 0])
+  // A round's handicap difference joins the night's count once that round has a score, not before.
+  const balls = rounds
+    .filter((r) => r.scored > 0)
+    .reduce<[number, number]>((t, r) => [r1(t[0] + r.total[0]), r1(t[1] + r.total[1])], [0, 0])
   const complete = rounds.length === 5 && rounds.every((r) => r.complete)
   const nb = num(d.league?.night_bonus ?? 3)
   const nightBonus: [number, number] = !complete
