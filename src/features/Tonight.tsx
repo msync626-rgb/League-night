@@ -32,6 +32,8 @@ export const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1
 /** Colors a match: mint for the team ahead, brass for the other. While it's tied, the home team is mint. */
 const ahead = (pts: readonly number[], i: 0 | 1) => (pts[0] === pts[1] ? i === 0 : pts[i] > pts[1 - i])
 
+type Page = 1 | 2 | 3 | 4 | 5 | "summary"
+
 type StartPrefill = { home: string; away: string; date: string }
 
 export function Tonight({
@@ -48,6 +50,8 @@ export function Tonight({
   const [picked, setPicked] = useState<string | null>(null)
   const [openGame, setOpenGame] = useState<string | null>(null)
   const [subRound, setSubRound] = useState<number | null>(null)
+  // Which part of the match is on screen: a round (1 to 5) or the night's summary.
+  const [view, setView] = useState<{ night: string; page: Page } | null>(null)
 
   const night: Night | undefined = (picked && d.nights[picked]) || undefined
 
@@ -91,6 +95,16 @@ export function Tonight({
   const final = night.status === "final"
   const home = teamName(d, night.home_id)
   const away = teamName(d, night.away_id)
+  const roundOf = (r: number) => result.rounds.find((x) => x.round === r)
+  // A match opens on the round being played, or on the summary once it's over. After that it only moves when a button is tapped.
+  const playing = [1, 2, 3, 4, 5].find((r) => !roundOf(r)?.complete)
+  const opening: Page = final || !playing ? "summary" : (playing as Page)
+  if (view?.night !== night.id) setView({ night: night.id, page: opening })
+  const page = view?.night === night.id ? view.page : opening
+  const goTo = (p: Page) => {
+    setView({ night: night.id, page: p })
+    window.scrollTo({ top: 0 })
+  }
   // A timeout called from the player's name on the sheet. Starts the 2-minute clock for every phone.
   const timeout = async (g: Game, side: Side) => {
     const r = await callTimeout(g.id, side, 1)
@@ -98,17 +112,12 @@ export function Tonight({
   }
 
   return (
-    <main className="mx-auto grid max-w-5xl gap-4 px-4 py-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" className="-ml-2" onClick={() => setPicked(null)}>
+    <main className="mx-auto grid max-w-5xl gap-3 px-4 py-3">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" className="-ml-2 px-2" onClick={() => setPicked(null)}>
           <ChevronLeft /> All scores
         </Button>
-        <NativeSelect
-          aria-label="Pick a night"
-          className="min-w-0 flex-1 basis-64"
-          value={night.id}
-          onChange={(e) => setPicked(e.target.value)}
-        >
+        <NativeSelect aria-label="Pick a night" className="min-w-0 flex-1" value={night.id} onChange={(e) => setPicked(e.target.value)}>
           {nights.map((n) => (
             <option key={n.id} value={n.id}>
               {fmtDate(n.date)} · {teamName(d, n.away_id)} @ {teamName(d, n.home_id)}
@@ -118,29 +127,24 @@ export function Tonight({
         </NativeSelect>
       </div>
 
-      {/* Match summary */}
-      <section className="bg-card match-table overflow-hidden rounded-2xl shadow-xs">
-        <div className="flex flex-wrap items-baseline justify-between gap-2 px-4 pt-4">
-          <h2 className="font-display text-xl sm:text-2xl">
-            {away} <span className="text-muted-foreground font-medium">@</span> {home}
-          </h2>
-          <span
-            className={cn(
-              "rounded-full px-2.5 py-0.5 text-xs font-semibold",
-              final ? "bg-muted text-muted-foreground" : "bg-win/15 text-win",
-            )}
-          >
-            {final ? "Final" : `Live · ${done} of ${games.length} games`}
-          </span>
-        </div>
-        <p className="text-muted-foreground px-4 pb-3 text-sm">{fmtDate(night.date)}</p>
+      {/* Score so far. Stays on screen for every round. */}
+      <section className="bg-card match-table overflow-hidden rounded-2xl shadow-xs" aria-label="Score">
         <table className="num w-full text-sm">
           <thead>
-            <tr className="text-muted-foreground border-y text-xs">
-              <th className="px-4 py-2 text-left font-medium">Team</th>
-              <th className="w-16 py-2 text-right font-medium">Pts</th>
-              <th className="w-20 py-2 text-right font-medium">Balls</th>
-              <th className="w-20 px-4 py-2 text-right font-medium">Timeouts</th>
+            <tr className="text-muted-foreground border-b text-xs">
+              <th className="px-3 py-1.5 text-left font-medium">
+                <span
+                  className={cn(
+                    "rounded-full px-2 py-0.5 font-semibold whitespace-nowrap",
+                    final ? "bg-muted text-muted-foreground" : "bg-win/15 text-win",
+                  )}
+                >
+                  {final ? "Final" : `Live · ${done} of 20`}
+                </span>
+              </th>
+              <th className="w-12 py-1.5 text-right font-medium">Pts</th>
+              <th className="w-16 py-1.5 text-right font-medium">Balls</th>
+              <th className="w-20 px-3 py-1.5 text-right font-medium">Timeouts</th>
             </tr>
           </thead>
           <tbody>
@@ -151,79 +155,135 @@ export function Tonight({
               ] as const
             ).map(([name, i, to]) => (
               <tr key={i} className="border-b last:border-0">
-                <td className="px-4 py-3 text-base font-semibold">{name}</td>
-                <td className={cn("py-3 text-right text-2xl font-bold", ahead(result.roundPts, i) ? "text-win" : "text-loss")}>
+                <td className="px-3 py-1.5 font-semibold">
+                  {name}{" "}
+                  {i === 0 && <span className="text-muted-foreground text-xs font-normal whitespace-nowrap">· home</span>}
+                </td>
+                <td className={cn("py-1.5 text-right text-2xl font-bold", ahead(result.roundPts, i) ? "text-win" : "text-loss")}>
                   {fmt(result.roundPts[i])}
                 </td>
-                <td className="py-3 text-right text-base font-semibold">{fmt(result.balls[i])}</td>
-                <td className="text-muted-foreground px-4 py-3 text-right">{to} left</td>
+                <td className="py-1.5 text-right font-semibold">{fmt(result.balls[i])}</td>
+                <td className="text-muted-foreground px-3 py-1.5 text-right whitespace-nowrap">{to} left</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {result.complete && result.nightBonus.some(Boolean) && (
-          <p className="text-muted-foreground border-t px-4 py-2 text-xs">
-            Includes {fmt(Math.max(...result.nightBonus))} bonus points for most balls
-            {result.nightBonus[0] === result.nightBonus[1] ? " (split, tied)" : ` to ${result.nightBonus[0] ? home : away}`}.
-          </p>
-        )}
       </section>
 
-      {[1, 2, 3, 4].map((r) => {
-        const rg = games.filter((g) => g.round === r)
-        if (!rg.length) return null
-        return (
-          <RoundCard
-            key={r}
-            title={`Round ${r}`}
-            breaking={r % 2 === 1 ? "away" : "home"}
-            d={d}
-            night={night}
-            games={rg}
-            rr={result.rounds.find((x) => x.round === r)!}
-            onOpen={setOpenGame}
-            onTimeout={final ? undefined : timeout}
-            toLeft={[toHome, toAway]}
-            onSub={!final && rg.some((g) => !g.winner) ? () => setSubRound(r) : undefined}
-          />
-        )
-      })}
-
-      <RoundFive
-        d={d}
-        night={night}
-        games={games.filter((g) => g.round === 5)}
-        card={(gs, children) => (
-          <RoundCard
-            title="Round 5"
-            d={d}
-            night={night}
-            games={gs}
-            rr={result.rounds.find((x) => x.round === 5)}
-            onOpen={setOpenGame}
-            onTimeout={final ? undefined : timeout}
-            toLeft={[toHome, toAway]}
-            onSub={!final && gs.some((g) => !g.winner) ? () => setSubRound(5) : undefined}
-          >
-            {children}
-          </RoundCard>
-        )}
-      />
-
-      <Summary d={d} night={night} onSaved={(n) => league.put("nights", n as unknown as { id: string })} />
-
-      <div className="flex justify-end pb-6">
-        <Button
-          variant={final ? "outline" : "default"}
-          size="lg"
-          onClick={async () => {
-            const r = await setNightStatus(night.id, final ? "live" : "final")
-            if (r.ok && r.data) league.put("nights", r.data as unknown as { id: string })
-          }}
+      {/* One button for each round, then the summary */}
+      <nav aria-label="Rounds" className="grid grid-cols-[repeat(5,minmax(0,1fr))_minmax(0,1.7fr)] gap-1.5">
+        {([1, 2, 3, 4, 5] as const).map((r) => {
+          const won = roundOf(r)?.winner ?? null
+          const on = page === r
+          return (
+            <button
+              key={r}
+              type="button"
+              onClick={() => goTo(r)}
+              aria-current={on ? "page" : undefined}
+              aria-label={`Round ${r}${won ? (won === "tie" ? ", tied" : `, won by ${won === "home" ? home : away}`) : r === playing && !final ? ", being played" : ""}`}
+              className={cn(
+                "grid h-14 place-content-center justify-items-center rounded-xl border leading-none transition-colors",
+                on ? "bg-primary text-primary-foreground border-primary" : "bg-secondary hover:border-primary/60",
+              )}
+            >
+              <span className={cn("text-[10px]", !on && "text-muted-foreground")}>Round</span>
+              <span className="mt-0.5 text-lg font-bold">{r}</span>
+              <span
+                className={cn(
+                  "mt-0.5 h-1 w-5 rounded-full",
+                  on
+                    ? won
+                      ? "bg-primary-foreground"
+                      : "bg-primary-foreground/25"
+                    : !won
+                      ? "bg-border"
+                      : won === "tie"
+                        ? "bg-muted-foreground"
+                        : ahead(result.roundPts, won === "home" ? 0 : 1)
+                          ? "bg-win"
+                          : "bg-loss",
+                )}
+              />
+            </button>
+          )
+        })}
+        <button
+          type="button"
+          onClick={() => goTo("summary")}
+          aria-current={page === "summary" ? "page" : undefined}
+          className={cn(
+            "h-14 rounded-xl border text-sm font-semibold transition-colors",
+            page === "summary" ? "bg-primary text-primary-foreground border-primary" : "bg-secondary hover:border-primary/60",
+          )}
         >
-          {final ? "Reopen night" : "Finish night"}
+          Summary
+        </button>
+      </nav>
+
+      {page !== "summary" && page < 5 && (
+        <RoundCard
+          title={`Round ${page}`}
+          breaking={page % 2 === 1 ? "away" : "home"}
+          d={d}
+          night={night}
+          games={games.filter((g) => g.round === page)}
+          rr={roundOf(page)}
+          onOpen={setOpenGame}
+          onTimeout={final ? undefined : timeout}
+          toLeft={[toHome, toAway]}
+          onSub={!final && games.some((g) => g.round === page && !g.winner) ? () => setSubRound(page) : undefined}
+        />
+      )}
+
+      {page === 5 && (
+        <RoundFive
+          d={d}
+          night={night}
+          games={games.filter((g) => g.round === 5)}
+          card={(gs, children) => (
+            <RoundCard
+              title="Round 5"
+              d={d}
+              night={night}
+              games={gs}
+              rr={roundOf(5)}
+              onOpen={setOpenGame}
+              onTimeout={final ? undefined : timeout}
+              toLeft={[toHome, toAway]}
+              onSub={!final && gs.some((g) => !g.winner) ? () => setSubRound(5) : undefined}
+            >
+              {children}
+            </RoundCard>
+          )}
+        />
+      )}
+
+      {/* Once a round is in, the next one is a tap away */}
+      {page !== "summary" && !final && roundOf(page)?.complete && (
+        <Button size="lg" onClick={() => goTo(page === 5 ? "summary" : ((page + 1) as Page))}>
+          {page === 5 ? "Go to the summary" : `Go to round ${page + 1}`} <ChevronRight />
         </Button>
-      </div>
+      )}
+
+      {page === "summary" && (
+        <>
+          <RoundTable result={result} home={home} away={away} />
+          <Summary d={d} night={night} onSaved={(n) => league.put("nights", n as unknown as { id: string })} />
+          <div className="flex justify-end pb-6">
+            <Button
+              variant={final ? "outline" : "default"}
+              size="lg"
+              onClick={async () => {
+                const r = await setNightStatus(night.id, final ? "live" : "final")
+                if (r.ok && r.data) league.put("nights", r.data as unknown as { id: string })
+              }}
+            >
+              {final ? "Reopen night" : "Finish night"}
+            </Button>
+          </div>
+        </>
+      )}
 
       <TimeoutClock d={d} night={night} />
 
@@ -776,6 +836,59 @@ function GameRow({
         {toButton("away", tos(g, "away"))}
       </span>
     </div>
+  )
+}
+
+/* ---------- The night, round by round ---------- */
+
+function RoundTable({ result, home, away }: { result: ReturnType<typeof nightResult>; home: string; away: string }) {
+  const rr = (r: number) => result.rounds.find((x) => x.round === r)
+  return (
+    <section className="grid gap-3">
+      <h3 className="font-display text-xl">Round by round</h3>
+      <div className="bg-card overflow-hidden rounded-2xl border shadow-xs">
+        <table className="num w-full table-fixed text-sm">
+          <thead>
+            <tr className="text-muted-foreground border-b text-xs">
+              <th className="w-[34%] px-3 py-2 text-left font-medium">Balls</th>
+              {[1, 2, 3, 4, 5].map((r) => (
+                <th key={r} className="py-2 text-center font-medium">
+                  {r}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(
+              [
+                [home, 0, "home"],
+                [away, 1, "away"],
+              ] as const
+            ).map(([name, i, side]) => (
+              <tr key={side} className="border-b last:border-0">
+                <td className="px-3 py-2 font-medium">{name}</td>
+                {[1, 2, 3, 4, 5].map((r) => {
+                  const x = rr(r)
+                  return (
+                    <td key={r} className={cn("py-2 text-center", x?.winner === side && "text-win font-bold")}>
+                      {x && x.scored > 0 ? fmt(x.total[i]) : "–"}
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="text-muted-foreground border-t px-3 py-2 text-xs">
+          Handicap included. The round's winner is in green.
+          {result.complete &&
+            result.nightBonus.some(Boolean) &&
+            ` The score includes ${fmt(Math.max(...result.nightBonus))} bonus points for most balls${
+              result.nightBonus[0] === result.nightBonus[1] ? " (split, tied)" : `, to ${result.nightBonus[0] ? home : away}`
+            }.`}
+        </p>
+      </div>
+    </section>
   )
 }
 
