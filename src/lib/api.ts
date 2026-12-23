@@ -158,6 +158,9 @@ export const setPaid = (pin: string, night: string, kind: "player" | "team", ref
   run<null>(
     sb().rpc("admin_set_paid", { p_pin: pin, p_night: night, p_kind: kind, p_ref: ref, p_amount: amount, p_paid: paid }),
   )
+/** Marks a whole team's season fee paid or not paid. */
+export const setTeamSeasonFee = (pin: string, season: string, team: string, amount: number, paid: boolean) =>
+  run<null>(sb().rpc("admin_set_season_fee", { p_pin: pin, p_season: season, p_player: team, p_amount: amount, p_paid: paid }))
 export const deleteNight = (pin: string, id: string) => run<null>(sb().rpc("admin_delete_night", { p_pin: pin, p_id: id }))
 
 /* ---------- Contacts ---------- */

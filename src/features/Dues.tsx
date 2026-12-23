@@ -3,8 +3,8 @@ import { Check } from "lucide-react"
 import { NativeSelect } from "@/components/ui/native-select"
 import type { LeagueData, Side } from "@/lib/types"
 import { fmtDate, sortedNights, teamName } from "@/lib/scoring"
-import { FEE, money, nightDues, seasonDues, type Balance } from "@/lib/dues"
-import { setPaid } from "@/lib/api"
+import { FEE, SEASON_FEE, money, nightDues, seasonDues, teamSeasonFees, type Balance } from "@/lib/dues"
+import { setPaid, setTeamSeasonFee } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 /**
@@ -18,6 +18,7 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
   const night = (picked && d.nights[picked]) || nights.find((n) => n.status !== "final") || nights[0]
   const season = useMemo(() => seasonDues(d), [d])
 
+  const fees = useMemo(() => teamSeasonFees(d), [d])
   const totalDue = season.teams.reduce((t, b) => t + b.due, 0)
 
   return (
@@ -107,6 +108,36 @@ export function Dues({ data: d, pin }: { data: LeagueData; pin?: string }) {
         {totalDue > 0 && <p className="text-muted-foreground text-sm">Teams still owe the league {money(totalDue)} in all.</p>}
       </section>
 
+
+      {/* ---------- Season fee, one line per team (Admin only) ---------- */}
+      {editable && fees.length > 0 && (
+        <section className="grid gap-2">
+          <h3 className="font-display text-xl">Season fee</h3>
+          <p className="text-muted-foreground text-sm">
+            {money(SEASON_FEE)} a player, paid by the whole team. {fees.filter((f) => f.paid).length} of {fees.length} teams paid
+            {season.season ? ` for ${season.season}` : ""}.
+          </p>
+          <ul className="bg-card divide-y overflow-hidden rounded-2xl border shadow-xs">
+            {fees.map((f) => (
+              <li key={f.id} className="flex items-center gap-3 px-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium">{f.name}</span>
+                  <span className="text-muted-foreground block text-xs">
+                    {f.players} players{f.got > 0 && !f.paid ? `, ${money(f.got)} paid so far` : ""}
+                  </span>
+                </span>
+                <span className="num w-12 text-right font-semibold">{money(f.owed)}</span>
+                <PaidButton
+                  paid={f.paid}
+                  editable
+                  label={`${f.name} season fee paid`}
+                  onToggle={() => setTeamSeasonFee(pin!, season.season, f.id, f.owed, !f.paid)}
+                />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </Wrap>
   )
 }

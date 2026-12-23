@@ -137,7 +137,7 @@ export interface TeamHistory {
   sweep: number
 }
 
-/** A payment marked paid: a player's or team's dues for a night, or a player's season fee. */
+/** A payment marked paid: a player's or team's dues for a night, or a team's season fee. */
 export interface DuesPaid {
   id: string
   night_id: string | null

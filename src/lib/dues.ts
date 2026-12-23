@@ -1,8 +1,12 @@
 import type { LeagueData, Side } from "./types"
-import { gamesOf, playerName, sortedNights, teamName } from "./scoring"
+import { gamesOf, playerName, sortedNights, sortedTeams, teamName } from "./scoring"
 
 /** Dues for each game a player plays. A full night is 5 games: $15 a player, $60 a team. */
 export const FEE = 3
+
+/** Paid once a season for each player on a team. The team pays it all together. */
+export const SEASON_FEE = 10
+export const seasonFeeId = (season: string, team: string) => `season:${season}:${team}`
 
 export const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`
 export const duesId = (night: string, kind: "player" | "team", ref: string) => `${night}:${kind}:${ref}`
@@ -52,6 +56,19 @@ export interface Balance {
   owed: number
   paid: number
   due: number
+}
+
+/** Each team's season fee: $10 for every player on it now. If players join after it's paid, the rest shows as owed. */
+export function teamSeasonFees(d: LeagueData) {
+  const season = d.league?.season ?? ""
+  return sortedTeams(d)
+    .map((t) => {
+      const players = Object.values(d.players).filter((p) => p.team_id === t.id).length
+      const owed = players * SEASON_FEE
+      const got = Number(d.dues[seasonFeeId(season, t.id)]?.amount ?? 0)
+      return { id: t.id, name: t.name, players, owed, got, paid: got > 0 && got >= owed }
+    })
+    .filter((t) => t.players > 0)
 }
 
 /** Season totals: what each team owes the league and what each player owes their team. */
